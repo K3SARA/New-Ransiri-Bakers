@@ -703,7 +703,7 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
                   ? `Cash Shortage: -${formatMoney(Math.abs(cashDifference))}`
                   : cashDifference > 0
                     ? `Cash Excess: +${formatMoney(cashDifference)}`
-                    : 'Exact Cash Handover ($0.00 Discrepancy)'}
+                    : `Exact Cash Handover (${formatMoney(0)} Discrepancy)`}
               </div>
             </div>
 
