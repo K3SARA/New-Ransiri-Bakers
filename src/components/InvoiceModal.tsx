@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { ReceiptPrintSettingsModal } from './ReceiptPrintSettingsPanel';
 import { Order, SystemSettings } from '../types';
-import sunbakersLogo from '../assets/sunbakers-logo.png';
+import ransiriLogo from '../assets/new-ransiri-logo.png';
 import { useCurrency } from '../context/CurrencyContext';
 import { SettingsService } from '../services/api';
 import {
@@ -266,17 +266,17 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             <div className="receipt-80mm w-full max-w-[360px] mx-auto bg-white p-3.5 sm:p-4 shadow-sm border border-slate-300 rounded-xl text-black font-mono text-[13.5px] sm:text-[14px] leading-snug select-text print:max-w-none print:w-full print:border-none print:shadow-none print:rounded-none print:p-0 print:m-0 print:bg-white font-bold">
               {/* Receipt Logo & Header */}
               <div className="text-center space-y-1 pb-2">
-                {/* sunbakers Distributors Logo */}
+                {/* New Ransiri House of Bakers Logo */}
                 <div className="flex justify-center mb-1.5">
                   <img
-                    src={sunbakersLogo}
-                    alt="sunbakers Distributor"
+                    src={ransiriLogo}
+                    alt="New Ransiri House of Bakers"
                     className="w-16 h-16 sm:w-20 sm:h-20 object-contain mx-auto rounded-full border border-slate-300 shadow-2xs print:border-none"
                   />
                 </div>
 
                 <h2 className="text-base sm:text-lg font-black tracking-wider uppercase text-black leading-tight">
-                  {companySettings?.companyName || 'sunbakers Distributors'}
+                  {companySettings?.companyName || 'New Ransiri House of Bakers'}
                 </h2>
 
                 <p className="text-xs sm:text-[13px] text-black font-bold leading-tight">
@@ -523,13 +523,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 <div className="text-left sm:text-right space-y-2">
                   <div className="flex items-center gap-3 sm:justify-end">
                     <img
-                      src={sunbakersLogo}
-                      alt="sunbakers Distributor"
+                      src={ransiriLogo}
+                      alt="New Ransiri House of Bakers"
                       className="w-14 h-14 object-contain rounded-full border border-slate-300 shadow-2xs shrink-0"
                     />
                     <div>
                       <h3 className="font-black text-sm text-black">
-                        {companySettings?.companyName || 'sunbakers Distributors'}
+                        {companySettings?.companyName || 'New Ransiri House of Bakers'}
                       </h3>
                       <p className="text-xs font-bold text-black">
                         {companySettings?.address || 'Andiramada, Hiriwadunna'}

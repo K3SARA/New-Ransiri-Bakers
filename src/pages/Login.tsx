@@ -10,7 +10,7 @@ import { AuthService } from '../services/api';
 import { User } from '../types';
 import loginBg from '../assets/login-bg.jpg';
 import jcoLogo from '../assets/jco-logo.png';
-import sunbakersLogo from '../assets/sunbakers-logo.png';
+import ransiriLogo from '../assets/new-ransiri-logo.png';
 import { SittingSanta } from '../components/SittingSanta';
 
 interface LoginProps {
@@ -79,11 +79,11 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         {/* Seasonal: Santa sitting on the card edge */}
         <SittingSanta width={96} style={{ right: 28 }} />
 
-        {/* sunbakers Distributor Circular Emblem */}
+        {/* New Ransiri House of Bakers Circular Emblem */}
         <div className="flex justify-center mb-3">
           <img
-            src={sunbakersLogo}
-            alt="sunbakers Distributor"
+            src={ransiriLogo}
+            alt="New Ransiri House of Bakers"
             className="w-24 h-24 sm:w-28 sm:h-28 rounded-full object-contain drop-shadow-md select-none transition-transform hover:scale-105 duration-300"
           />
         </div>
@@ -92,7 +92,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
           Log in
         </h1>
         <p className="text-[11px] text-slate-400 text-center mb-6 font-medium tracking-wide">
-          sunbakers Distributor
+          New Ransiri House of Bakers
         </p>
 
         {/* Error Alert */}
@@ -241,7 +241,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
       {/* Subtle bottom info */}
       <div className="absolute bottom-4 text-center text-[11px] text-slate-500 font-mono z-10">
-        sunbakers Distributor &bull; Powered by J&amp;co. Software Solutions
+        New Ransiri House of Bakers &bull; Powered by J&amp;co. Software Solutions
       </div>
     </div>
   );

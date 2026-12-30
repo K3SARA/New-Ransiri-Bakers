@@ -37,7 +37,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
   const [lorries, setLorries] = useState<Lorry[]>([]);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [settings, setSettings] = useState<SystemSettings>({
-    companyName: 'sunbakers Distributors',
+    companyName: 'New Ransiri House of Bakers',
     tagline: 'Fast Reliable Delivery',
     phone: '0717874286 / 0717914437',
     email: 'distribution@example.com',

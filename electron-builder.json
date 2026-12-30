@@ -1,7 +1,7 @@
 {
-  "appId": "com.sunbakersdistributor.app",
-  "productName": "sunbakers Distributor",
-  "copyright": "Copyright © 2026 sunbakers & Co.",
+  "appId": "com.newransiri.distributor",
+  "productName": "New Ransiri House of Bakers",
+  "copyright": "Copyright © 2026 New Ransiri House of Bakers",
   "electronDist": "node_modules/electron/dist",
   "directories": {
     "output": "release",

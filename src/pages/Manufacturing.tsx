@@ -37,7 +37,7 @@ import {
 } from '../utils/weightUnits';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { printReceiptElement } from '../utils/printHelper';
-import sunbakersLogo from '../assets/sunbakers-logo.png';
+import ransiriLogo from '../assets/new-ransiri-logo.png';
 
 interface RecipeRowItem {
   componentProductId: string;
@@ -2855,9 +2855,9 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
                 >
                   <div className="text-center pb-1.5">
                     <div className="flex justify-center mb-1">
-                      <img src={sunbakersLogo} alt="SunBakers" className="w-12 h-12 object-contain rounded-full" />
+                      <img src={ransiriLogo} alt="New Ransiri House of Bakers" className="w-12 h-12 object-contain rounded-full" />
                     </div>
-                    <div className="text-sm font-black uppercase">SUNBAKERS DISTRIBUTORS</div>
+                    <div className="text-sm font-black uppercase">New Ransiri House of Bakers</div>
                     <div className="text-[10px]">Production Batch Summary</div>
                   </div>
                   <div className="border-t-2 border-black my-1" />
@@ -2938,10 +2938,10 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
                   {/* A4 Header */}
                   <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4">
                     <div className="flex items-center gap-3">
-                      <img src={sunbakersLogo} alt="SunBakers" className="w-12 h-12 object-contain rounded-full border border-slate-200" />
+                      <img src={ransiriLogo} alt="New Ransiri House of Bakers" className="w-12 h-12 object-contain rounded-full border border-slate-200" />
                       <div>
                         <h1 className="text-lg font-black uppercase tracking-tight text-slate-900">
-                          SunBakers Distributors
+                          New Ransiri House of Bakers
                         </h1>
                         <p className="text-xs text-slate-500 font-semibold">
                           Manufacturing &amp; Production Batch Report

@@ -71,6 +71,26 @@ function dividerLine(char = '-', width = RECEIPT_WIDTH): string {
 }
 
 /**
+ * Split text on word boundaries for double-width printing, where each
+ * character takes two columns, so long company names don't break mid-word
+ */
+function wrapDoubleWidth(text: string, width = Math.floor(RECEIPT_WIDTH / 2)): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const word of text.trim().split(/\s+/)) {
+    const next = current ? `${current} ${word}` : word;
+    if (current && next.length > width) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = next;
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
+/**
  * Encode string to Uint8Array using ASCII / Windows-1252 compatible encoding
  */
 function encodeText(text: string): Uint8Array {
@@ -107,7 +127,7 @@ export function build80mmEscPosReceipt(order: Order, settings?: SystemSettings |
   addBytes(COMMANDS.ALIGN_CENTER);
   addBytes(COMMANDS.DOUBLE_SIZE);
   addBytes(COMMANDS.BOLD_ON);
-  addLine(settings?.companyName || 'sunbakers Distributors');
+  wrapDoubleWidth(settings?.companyName || 'New Ransiri House of Bakers').forEach(line => addLine(line));
   addBytes(COMMANDS.NORMAL_SIZE);
   addBytes(COMMANDS.BOLD_OFF);
 
@@ -349,7 +369,7 @@ export function build80mmEscPosBillsSummary(
   addBytes(COMMANDS.ALIGN_CENTER);
   addBytes(COMMANDS.DOUBLE_SIZE);
   addBytes(COMMANDS.BOLD_ON);
-  addLine(settings?.companyName || 'sunbakers Distributors');
+  wrapDoubleWidth(settings?.companyName || 'New Ransiri House of Bakers').forEach(line => addLine(line));
   addBytes(COMMANDS.NORMAL_SIZE);
   addBytes(COMMANDS.BOLD_OFF);
 
@@ -670,7 +690,7 @@ export function build80mmEscPosCollectionsSummary(
   addBytes(COMMANDS.ALIGN_CENTER);
   addBytes(COMMANDS.DOUBLE_SIZE);
   addBytes(COMMANDS.BOLD_ON);
-  addLine(settings?.companyName || 'sunbakers Distributors');
+  wrapDoubleWidth(settings?.companyName || 'New Ransiri House of Bakers').forEach(line => addLine(line));
   addBytes(COMMANDS.NORMAL_SIZE);
   addBytes(COMMANDS.BOLD_OFF);
   addLine(settings?.address || 'Andiramada, Hiriwadunna');
@@ -778,7 +798,7 @@ export function build80mmEscPosLorryLoading(
   addBytes(COMMANDS.ALIGN_CENTER);
   addBytes(COMMANDS.DOUBLE_SIZE);
   addBytes(COMMANDS.BOLD_ON);
-  addLine(settings?.companyName || 'sunbakers Distributors');
+  wrapDoubleWidth(settings?.companyName || 'New Ransiri House of Bakers').forEach(line => addLine(line));
   addBytes(COMMANDS.NORMAL_SIZE);
   addBytes(COMMANDS.BOLD_OFF);
 
@@ -870,7 +890,7 @@ export function build80mmEscPosLorryLoading(
   // 7. Footer
   addBytes(COMMANDS.ALIGN_CENTER);
   addLine('*** VERIFIED FOR MORNING ROUTE ***');
-  addLine('sunbakers Distributors Management');
+  addLine('New Ransiri House of Bakers');
   addLine(dividerLine('.'));
 
   // 8. Feed & Cut

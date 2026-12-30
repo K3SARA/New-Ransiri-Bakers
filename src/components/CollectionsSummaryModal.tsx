@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { X, Printer, Bluetooth, Wallet, Check, Loader2, SlidersHorizontal } from 'lucide-react';
 import { ReceiptPrintSettingsModal } from './ReceiptPrintSettingsPanel';
 import { CustomerPayment, Lorry, User, SystemSettings } from '../types';
-import sunbakersLogo from '../assets/sunbakers-logo.png';
+import ransiriLogo from '../assets/new-ransiri-logo.png';
 import { useCurrency } from '../context/CurrencyContext';
 import { SettingsService } from '../services/api';
 import { printCollectionsSummaryToBluetooth } from '../utils/bluetoothPrinter';
@@ -171,12 +171,12 @@ export const CollectionsSummaryModal: React.FC<CollectionsSummaryModalProps> = (
           <div className="receipt-80mm max-w-[340px] w-full mx-auto bg-white p-4 shadow-sm border border-slate-200 rounded-2xl text-black font-mono text-[13px] leading-snug select-text print:shadow-none print:border-none print:p-0 print:m-0 print:max-w-full print:w-full print:rounded-none">
             <div className="text-center space-y-1 pb-2">
               <img
-                src={sunbakersLogo}
-                alt="sunbakers Distributor"
+                src={ransiriLogo}
+                alt="New Ransiri House of Bakers"
                 className="w-16 h-16 object-contain mx-auto rounded-full border border-slate-200/60 print:border-none"
               />
               <h2 className="text-base sm:text-lg font-black tracking-wider uppercase leading-tight">
-                {companySettings?.companyName || 'sunbakers Distributors'}
+                {companySettings?.companyName || 'New Ransiri House of Bakers'}
               </h2>
               <p className="text-[12px] font-semibold leading-tight">
                 {companySettings?.address || 'Andiramada, Hiriwadunna'}

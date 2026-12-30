@@ -3,7 +3,7 @@
  *
  * Android WebView implements neither Web Bluetooth (navigator.bluetooth) nor window.print(),
  * so inside the APK all printing goes through the native ThermalPrinter plugin
- * (android/app/src/main/java/com/sunbakers/repbilling/ThermalPrinterPlugin.java).
+ * (android/app/src/main/java/com/newransiri/repbilling/ThermalPrinterPlugin.java).
  */
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
@@ -116,7 +116,7 @@ export async function printEscPosNative(
 export function installNativeWindowPrint(): void {
   if (!isNativeAndroid()) return;
   window.print = () => {
-    ThermalPrinter.printCurrentPage({ jobName: document.title || 'Sun Bakers Document' }).catch((err: any) => {
+    ThermalPrinter.printCurrentPage({ jobName: document.title || 'New Ransiri House of Bakers Document' }).catch((err: any) => {
       alert(err?.message || 'Printing failed.');
     });
   };

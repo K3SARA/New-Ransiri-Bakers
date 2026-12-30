@@ -2363,7 +2363,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
               <div className="invoice-a4" style={{ fontFamily: 'Arial, sans-serif', color: '#000' }}>
                 <div style={{ textAlign: 'center', marginBottom: '10px' }}>
                   <div style={{ fontSize: '18px', fontWeight: 800 }}>
-                    {companySettings?.companyName || 'sunbakers Distributors'}
+                    {companySettings?.companyName || 'New Ransiri House of Bakers'}
                   </div>
                   <div style={{ fontSize: '15px', fontWeight: 700, marginTop: '4px' }}>
                     Outstanding Customers — {outstandingRoute.name} ({outstandingRoute.code})

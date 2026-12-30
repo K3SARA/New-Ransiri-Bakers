@@ -56,12 +56,12 @@ async function getCompany() {
   try {
     const s: any = await SettingsService.get();
     cachedCompany = {
-      name: s?.companyName || 'sunbakers Distributors',
+      name: s?.companyName || 'New Ransiri House of Bakers',
       address: s?.address,
       phone: s?.phone
     };
   } catch {
-    cachedCompany = { name: 'sunbakers Distributors' };
+    cachedCompany = { name: 'New Ransiri House of Bakers' };
   }
   return cachedCompany;
 }

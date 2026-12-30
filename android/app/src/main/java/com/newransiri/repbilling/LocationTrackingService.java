@@ -1,4 +1,4 @@
-package com.sunbakers.repbilling;
+package com.newransiri.repbilling;
 
 import android.Manifest;
 import android.app.Notification;
@@ -38,14 +38,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class LocationTrackingService extends Service implements LocationListener {
-    public static final String PREFS_NAME = "SunBakersBgLocationPrefs";
+    public static final String PREFS_NAME = "NewRansiriBgLocationPrefs";
     public static final String KEY_ENABLED = "tracking_enabled";
     public static final String KEY_USER_ID = "user_id";
     public static final String KEY_LORRY_ID = "lorry_id";
     public static final String KEY_API_URL = "api_url";
     public static final String KEY_PENDING_JSON = "pending_location_json";
 
-    private static final String CHANNEL_ID = "sunbakers_live_tracking";
+    private static final String CHANNEL_ID = "new_ransiri_live_tracking";
     private static final int NOTIFICATION_ID = 7001;
     private static final long MIN_TIME_MS = 20000L; // 20 seconds
     private static final float MIN_DISTANCE_M = 15f; // 15 meters
@@ -64,7 +64,7 @@ public class LocationTrackingService extends Service implements LocationListener
 
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (pm != null) {
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SunBakers::LocationWakeLock");
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NewRansiri::LocationWakeLock");
             wakeLock.setReferenceCounted(false);
             wakeLock.acquire(12 * 60 * 60 * 1000L); // up to 12h shift
         }
@@ -228,7 +228,7 @@ public class LocationTrackingService extends Service implements LocationListener
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID,
-                "Sun Bakers Live Route Tracking",
+                "New Ransiri Live Route Tracking",
                 NotificationManager.IMPORTANCE_LOW
             );
             channel.setDescription("Keeps rep GPS location synced even when screen is off");
@@ -248,7 +248,7 @@ public class LocationTrackingService extends Service implements LocationListener
         PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, openIntent, flags);
 
         return new NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Sun Bakers Rep Tracking")
+            .setContentTitle("New Ransiri Rep Tracking")
             .setContentText("Live fleet GPS active in background")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(pendingIntent)

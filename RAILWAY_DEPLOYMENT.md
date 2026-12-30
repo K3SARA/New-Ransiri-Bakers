@@ -1,4 +1,4 @@
-# Deploying Distributor Pro on Railway
+# Deploying New Ransiri House of Bakers on Railway
 
 This guide walks you through hosting your distribution system on **[Railway](https://railway.app/)** with a cloud PostgreSQL database and high availability.
 
