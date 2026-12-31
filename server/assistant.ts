@@ -314,7 +314,7 @@ export const HELP: HelpTopic[] = [
     keys: ['settle', 'settlement', 'day end', 'end of day', 'unload', 'reconcile', 'reconciliation', 'close lorry', 'close the trip', 'return stock'],
     answer: `Full settlement (Day Settlement, Step 4):
 - Open Day Settlement, pick the lorry and keep "Full settlement (unload)" selected.
-- For each product, enter what actually came back (Actual Returned). Any shortage shows in red.
+- For each product, enter what actually came back (Actual Returned). Unsold free units have their own "+ Free" box. Any shortage shows in red.
 - Add route expenses (fuel, meals) with "Add Route Slip" if needed; they reduce the expected cash.
 - Enter the driver's cash handover and press "Complete Settlement & Return Stock".
 - Unsold stock goes back to the warehouse, the gate pass closes, and the lorry is at 0. The next loading opens a new gate pass.

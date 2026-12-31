@@ -167,7 +167,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
   const [itemSearch, setItemSearch] = useState<string>('');
 
   // Step 5: Checkout
-  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'PARTIAL' | 'CREDIT' | 'CHEQUE'>('CREDIT');
+  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'PARTIAL' | 'CREDIT' | 'CHEQUE' | null>(null); // Rep must choose on every bill
   const [partialCashReceived, setPartialCashReceived] = useState<string>('');
   const [chequeNumber, setChequeNumber] = useState<string>('');
   const [bankName, setBankName] = useState<string>('');
@@ -1350,6 +1350,11 @@ export const RepBilling: React.FC<RepBillingProps> = ({
       return;
     }
 
+    if (!paymentMethod) {
+      setErrorMessage('Please choose the payment method: CASH, PARTIAL, CREDIT or CHEQUE.');
+      return;
+    }
+
     if (paymentMethod === 'PARTIAL') {
       const partialPaid = parseFloat(partialCashReceived);
       if (isNaN(partialPaid) || partialPaid <= 0) {
@@ -1530,6 +1535,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
     setChequeNumber('');
     setBankName('');
     setChequeDate(localYmd());
+    setPaymentMethod(null);
     setPartialCashReceived('');
     setCheckoutSuccessOrder(null);
     setEditingDiscountProductId(null);
@@ -3317,14 +3323,14 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                 <span className="font-mono text-xl font-bold text-white">{formatMoney(finalTotal)}</span>
               </div>
               <span className="text-[11px] font-bold px-2 py-0.5 bg-slate-800 rounded text-blue-400">
-                {paymentMethod}
+                {paymentMethod ?? 'NOT CHOSEN'}
               </span>
             </div>
 
             {/* Submit Button */}
             <button
               type="button"
-              disabled={submitting}
+              disabled={submitting || !paymentMethod}
               onClick={handleFinalCheckout}
               className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl shadow-md flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-60 cursor-pointer"
             >
@@ -3333,6 +3339,8 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                   <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                   <span>Processing Bill...</span>
                 </span>
+              ) : !paymentMethod ? (
+                <span>Choose Payment Method</span>
               ) : (
                 <>
                   <span>Confirm & Issue Bill</span>

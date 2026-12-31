@@ -38,6 +38,7 @@ interface ReturnRow {
   expectedRemaining: number;
   returnedQty: number;
   returnedFreeQty: number;
+  expectedFree: number; // Unsold free issue part of expectedRemaining
 }
 
 interface LorrySettlementProps {
@@ -133,7 +134,8 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
             freeQty: item.freeQty || 0,
             expectedRemaining: expected,
             returnedQty: retRegular,
-            returnedFreeQty: retFree
+            returnedFreeQty: retFree,
+            expectedFree: retFree
           };
         });
         const expSum = active.expenses?.reduce((acc, e) => acc + e.amount, 0) || 0;
@@ -160,15 +162,17 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
 
   const selectedLorry = lorries.find(l => l.id === selectedLorryId);
 
-  const updateReturnedQty = (index: number, val: number) => {
-    const updated = [...returnRows];
-    updated[index].returnedQty = val;
-    setReturnRows(updated);
+  const updateReturned = (index: number, field: 'returnedQty' | 'returnedFreeQty', val: number) => {
+    setReturnRows(rows => rows.map((r, i) => (i === index ? { ...r, [field]: val } : r)));
   };
+
+  // Paid and free units both go back to the warehouse, so both count against what is expected
+  const rowShortage = (r: ReturnRow) =>
+    roundQ(r.expectedRemaining - (r.returnedQty || 0) - (r.returnedFreeQty || 0));
 
   const calculateTotalDiscrepancy = () => {
     return returnRows.reduce((acc, r) => {
-      const diff = roundQ(r.expectedRemaining - (r.returnedQty || 0));
+      const diff = rowShortage(r);
       return roundQ(acc + (diff > 0 ? diff : 0));
     }, 0);
   };
@@ -441,7 +445,7 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {returnRows.map((row, index) => {
-                    const diff = roundQ(row.expectedRemaining - (row.returnedQty || 0));
+                    const diff = rowShortage(row);
                     const netTransfer = roundQ((row.transferredInQty + row.transferredInFreeQty) - (row.transferredOutQty + row.transferredOutFreeQty));
 
                     return (
@@ -500,9 +504,22 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
                             unit={row.unit}
                             showZero
                             value={row.returnedQty}
-                            onValueChange={(q) => updateReturnedQty(index, q)}
+                            onValueChange={(q) => updateReturned(index, 'returnedQty', q)}
                             className="w-20 sm:w-24 text-center bg-slate-50 border border-slate-200 rounded-xl px-2 py-1 font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
                           />
+                          {row.expectedFree > 0 && (
+                            <label className="mt-1 flex items-center justify-center gap-1 text-[10px] font-semibold text-blue-600">
+                              + Free
+                              <QtyInput
+                                unit={row.unit}
+                                showZero
+                                value={row.returnedFreeQty}
+                                onValueChange={(q) => updateReturned(index, 'returnedFreeQty', q)}
+                                aria-label={`Free units returned: ${row.productName}`}
+                                className="w-14 text-center bg-blue-50 border border-blue-200 rounded-lg px-1.5 py-0.5 text-xs font-mono font-bold text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              />
+                            </label>
+                          )}
                         </td>
                         <td className="py-3 px-3 text-right font-mono font-bold">
                           {diff > 0 ? (
