@@ -6,33 +6,25 @@ import {
   DollarSign,
   Users,
   Boxes,
-  Truck,
-  Compass,
+  Store,
   RotateCcw,
   TrendingUp,
   Receipt,
   Search,
-  AlertTriangle,
   Gift,
-  X,
-  Phone,
-  ChevronRight,
-  Loader2,
   Eye,
   Wallet,
   ClipboardCheck
 } from 'lucide-react';
 import { SettlementLog } from '../components/SettlementLog';
-import { ReportService, CustomerService, SettingsService, OrderService } from '../services/api';
-import { printReceiptElement } from '../utils/printHelper';
+import { ReportService, OrderService } from '../services/api';
 import { printReport, PrintReport, fmtDate, fmtPct } from '../utils/reportPrint';
-import { RouteRankingChart } from '../components/RouteRankingChart';
 import { RepCreditReturnsPanel } from '../components/RepCreditReturnsPanel';
 import { RouteCustomerOutstandingPanel } from '../components/RouteCustomerOutstandingPanel';
 import { LoadingDetailModal } from '../components/LoadingDetailModal';
 import { PaymentsReceivedPanel, PaymentsReceivedPanelHandle } from '../components/PaymentsReceivedPanel';
 import { ReturnsAnalysisPanel } from '../components/ReturnsAnalysisPanel';
-import { Order, StockMovement, Customer, LorryPerformanceReport, RepPerformanceReport, RepDetailReport, VehicleReturnsReport, SystemSettings, PaymentsReceivedReport } from '../types';
+import { Order, StockMovement, Customer, LorryPerformanceReport, RepPerformanceReport, RepDetailReport, VehicleReturnsReport, PaymentsReceivedReport } from '../types';
 import { useCurrency } from '../context/CurrencyContext';
 import { DateRangeFilter, DatePreset, todayRange } from '../components/DateRangeFilter';
 import { ProfitAndLoss } from './ProfitAndLoss';
@@ -48,7 +40,7 @@ interface ReportsProps {
 
 export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEditBill }) => {
   const { formatMoney } = useCurrency();
-  const [activeTab, setActiveTab] = useState<'PNL' | 'LORRIES' | 'SETTLEMENTS' | 'RETURNS' | 'ROUTES' | 'SALES' | 'FREE_ISSUES' | 'STOCK' | 'BALANCES' | 'PAYMENTS' | 'REPS'>('LORRIES');
+  const [activeTab, setActiveTab] = useState<'PNL' | 'LORRIES' | 'SETTLEMENTS' | 'RETURNS' | 'SALES' | 'FREE_ISSUES' | 'STOCK' | 'BALANCES' | 'PAYMENTS' | 'REPS'>('LORRIES');
   const [paymentsData, setPaymentsData] = useState<PaymentsReceivedReport | null>(null);
   const paymentsPanelRef = useRef<PaymentsReceivedPanelHandle>(null);
   const [loading, setLoading] = useState(false);
@@ -60,7 +52,6 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
   // Data
   const [lorryReport, setLorryReport] = useState<LorryPerformanceReport | null>(null);
   const [lorryLoadings, setLorryLoadings] = useState<any[]>([]);
-  const [routeSummaries, setRouteSummaries] = useState<any[]>([]);
   const [salesData, setSalesData] = useState<any>(null);
   const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
   const [balancesData, setBalancesData] = useState<any>(null);
@@ -87,61 +78,6 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
     }
   };
 
-  // Route tile drill-down: customers on the route with outstanding balances
-  const [outstandingRoute, setOutstandingRoute] = useState<any | null>(null);
-  const [outstandingCustomers, setOutstandingCustomers] = useState<Customer[]>([]);
-  const [outstandingLoading, setOutstandingLoading] = useState(false);
-  const [outstandingError, setOutstandingError] = useState<string | null>(null);
-  const [outstandingSearch, setOutstandingSearch] = useState('');
-
-  const openRouteOutstanding = async (route: any) => {
-    setOutstandingRoute(route);
-    setOutstandingSearch('');
-    setOutstandingError(null);
-    setOutstandingCustomers([]);
-    setOutstandingLoading(true);
-    try {
-      const all = await CustomerService.getAll();
-      const list = all
-        .filter((c) => c.routeId === route.id && (c.outstandingBalance || 0) > 0.009)
-        .sort((a, b) => (b.outstandingBalance || 0) - (a.outstandingBalance || 0));
-      setOutstandingCustomers(list);
-    } catch (err: any) {
-      setOutstandingError(err?.response?.data?.error || err?.message || 'Failed to load customers.');
-    } finally {
-      setOutstandingLoading(false);
-    }
-  };
-
-  const filteredOutstandingCustomers = outstandingSearch.trim()
-    ? outstandingCustomers.filter((c) => {
-        const q = outstandingSearch.toLowerCase();
-        return (
-          c.name.toLowerCase().includes(q) ||
-          (c.code || '').toLowerCase().includes(q) ||
-          (c.phone || '').toLowerCase().includes(q) ||
-          (c.companyName || '').toLowerCase().includes(q)
-        );
-      })
-    : outstandingCustomers;
-  const outstandingTotal = outstandingCustomers.reduce((sum, c) => sum + (c.outstandingBalance || 0), 0);
-
-  const [companySettings, setCompanySettings] = useState<SystemSettings | null>(null);
-  useEffect(() => {
-    if (outstandingRoute && !companySettings) {
-      SettingsService.get().then(setCompanySettings).catch(() => {});
-    }
-  }, [outstandingRoute, companySettings]);
-
-  const handlePrintRouteOutstanding = () => {
-    if (!outstandingRoute) return;
-    printReceiptElement(
-      'route-outstanding-print',
-      'a4',
-      `Outstanding-${outstandingRoute.code || outstandingRoute.name}`
-    );
-  };
-
   const loadRepDetail = async (repId: string) => {
     if (!repId) {
       setRepDetail(null);
@@ -151,7 +87,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
     try {
       setRepDetail(await ReportService.getRepDetail(repId, dateRange.from, dateRange.to));
     } catch (err) {
-      console.error('Failed to load rep detail', err);
+      console.error('Failed to load cashier detail', err);
       setRepDetail(null);
     } finally {
       setRepDetailLoading(false);
@@ -186,9 +122,6 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
       } else if (activeTab === 'RETURNS') {
         const data = await ReportService.getVehicleReturns(dateRange.from, dateRange.to, selectedVehicleFilter !== 'ALL' ? selectedVehicleFilter : undefined);
         setReturnsReport(data);
-      } else if (activeTab === 'ROUTES') {
-        const data = await ReportService.getRouteSales(dateRange.from, dateRange.to);
-        setRouteSummaries(data);
       } else if (activeTab === 'SALES') {
         const data = await ReportService.getSalesSummary(dateRange.from, dateRange.to);
         setSalesData(data);
@@ -241,25 +174,20 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
     let csvContent = 'data:text/csv;charset=utf-8,';
 
     if (activeTab === 'LORRIES') {
-      csvContent += 'Loading Number,Date,Lorry,Driver,Route,Status,Loaded Units,Paid Sold Units,Free Issue Units,Returned Units,Bills,Total All Sales,Cash Sales (paid on bill),Credit Sales,Old Dues Collected\n';
+      csvContent += 'Loading Number,Date,Outlet,Manager,Status,Loaded Units,Paid Sold Units,Free Issue Units,Returned Units,Bills,Total All Sales,Cash Sales (paid on bill),Credit Sales,Old Dues Collected\n';
       lorryLoadings.forEach((l) => {
         const allSales = l.totalAllSales ?? l.totalSalesAmount ?? 0;
         const cashSales = l.totalCashSales ?? l.cashCollected ?? 0;
         const creditSales = l.totalCreditSale ?? (l.creditGiven > 0 ? l.creditGiven : Math.max(0, allSales - cashSales));
-        csvContent += `"${l.loadingNumber}","${new Date(l.date).toLocaleDateString()}","${l.lorry?.vehicleNumber || ''}","${l.lorry?.driverName || ''}","${l.lorry?.route?.name || ''}","${l.status}",${l.totalLoadedItems},${l.totalSoldItems},${l.totalFreeItems || 0},${l.totalReturnedItems},${l.billsCount ?? ''},${allSales},${cashSales},${creditSales},${l.duesCollected || 0}\n`;
+        csvContent += `"${l.loadingNumber}","${new Date(l.date).toLocaleDateString()}","${l.lorry?.vehicleNumber || ''}","${l.lorry?.driverName || ''}","${l.status}",${l.totalLoadedItems},${l.totalSoldItems},${l.totalFreeItems || 0},${l.totalReturnedItems},${l.billsCount ?? ''},${allSales},${cashSales},${creditSales},${l.duesCollected || 0}\n`;
       });
     } else if (activeTab === 'RETURNS' && returnsReport) {
-      csvContent += 'Vehicle Number,Driver,Route,Bill Number,Paper Slip,Date,Customer,Product Name,SKU,Unit,Condition,Returned Qty,Credit Rate,Total Credit,Reason\n';
+      csvContent += 'Outlet,Manager,Bill Number,Paper Slip,Date,Customer,Product Name,SKU,Unit,Condition,Returned Qty,Credit Rate,Total Credit,Reason\n';
       returnsReport.recentReturnItems.forEach((r) => {
-        csvContent += `"${r.vehicleNumber || 'Warehouse'}","${r.driverName || 'Counter'}","${r.routeName || ''}","${r.orderNumber}","${r.paperBillNumber || ''}","${new Date(r.date).toLocaleDateString()}","${r.customerName}","${r.productName}","${r.sku}","${r.unit}","${r.returnType}",${r.quantity},${r.unitPrice},${r.total},"${r.reason || ''}"\n`;
-      });
-    } else if (activeTab === 'ROUTES') {
-      csvContent += 'Route Code,Route Name,Driver / Lorry,Customers,Total Bills,Total Sales,Cash Collected,Credit Given\n';
-      routeSummaries.forEach((r) => {
-        csvContent += `"${r.code}","${r.name}","${r.lorry?.vehicleNumber || ''}",${r.customerCount},${r.totalBills},${r.totalSales},${r.totalCash},${r.totalCredit}\n`;
+        csvContent += `"${r.vehicleNumber || 'Warehouse'}","${r.driverName || 'Counter'}","${r.orderNumber}","${r.paperBillNumber || ''}","${new Date(r.date).toLocaleDateString()}","${r.customerName}","${r.productName}","${r.sku}","${r.unit}","${r.returnType}",${r.quantity},${r.unitPrice},${r.total},"${r.reason || ''}"\n`;
       });
     } else if (activeTab === 'SALES' && salesData?.orders) {
-      csvContent += 'Bill Number,Paper Slip,Date,Client,Lorry,Subtotal,Discount,Net Total,Status\n';
+      csvContent += 'Bill Number,Paper Slip,Date,Client,Outlet,Subtotal,Discount,Net Total,Status\n';
       salesData.orders.forEach((o: any) => {
         csvContent += `"${o.orderNumber}","${o.paperBillNumber || ''}","${new Date(o.createdAt).toLocaleDateString()}","${o.customer.name}","${o.lorry?.vehicleNumber || 'Warehouse'}",${o.subtotal},${o.discountAmount},${o.netTotal},"${o.status}"\n`;
       });
@@ -274,13 +202,13 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
         csvContent += `"${c.code}","${c.name}","${c.phone}","${c.pricingTier}",${c.creditLimit},${c.outstandingBalance}\n`;
       });
     } else if (activeTab === 'REPS' && repReport) {
-      csvContent += 'Rep Name,Phone,Username,Status,Lorry,Route,Period Target,Period Sales,Target %,Month Sales,Monthly Target,Monthly Target %,Cash Sales,Credit Sales,Cash Ratio %,Bills Count\n';
+      csvContent += 'Cashier Name,Phone,Username,Status,Outlet,Period Sales,Month Sales,Cash Sales,Credit Sales,Cash Ratio %,Bills Count\n';
       repReport.repSummaries.forEach((r) => {
-        csvContent += `"${r.fullName}","${r.phone || ''}","${r.username || ''}","${r.status}","${r.vehicleNumber || ''}","${r.routeName || ''}",${r.periodTarget ?? r.dailyTarget},${r.periodSales},${r.dailyAchievementPercentage},${r.monthToDateSales},${r.monthlyTarget},${r.monthlyAchievementPercentage},${r.periodCash},${r.periodCredit},${Math.round(r.cashRatio)},${r.ordersCount}\n`;
+        csvContent += `"${r.fullName}","${r.phone || ''}","${r.username || ''}","${r.status}","${r.vehicleNumber || ''}",${r.periodSales},${r.monthToDateSales},${r.periodCash},${r.periodCredit},${Math.round(r.cashRatio)},${r.ordersCount}\n`;
       });
-      csvContent += '\nOrder Number,Paper Bill,Date,Rep,Customer,Route,Lorry,Net Total,Paid on Bill,Credit Given,Balance Now,Payment Method,Payment Status\n';
+      csvContent += '\nOrder Number,Paper Bill,Date,Cashier,Customer,Outlet,Net Total,Paid on Bill,Credit Given,Balance Now,Payment Method,Payment Status\n';
       repReport.repOrders.forEach((o) => {
-        csvContent += `"${o.orderNumber}","${o.paperBillNumber || ''}","${new Date(o.createdAt).toLocaleDateString()}","${o.repName}","${o.customerName}","${o.routeName || ''}","${o.vehicleNumber || ''}",${o.netTotal},${o.paidAtBilling ?? o.cashReceived},${o.creditAtBilling ?? ''},${o.balanceAmount ?? ''},"${o.paymentMethod}","${o.paymentStatus}"\n`;
+        csvContent += `"${o.orderNumber}","${o.paperBillNumber || ''}","${new Date(o.createdAt).toLocaleDateString()}","${o.repName}","${o.customerName}","${o.vehicleNumber || ''}",${o.netTotal},${o.paidAtBilling ?? o.cashReceived},${o.creditAtBilling ?? ''},${o.balanceAmount ?? ''},"${o.paymentMethod}","${o.paymentStatus}"\n`;
       });
     }
 
@@ -310,7 +238,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
     if (activeTab === 'LORRIES') {
       const s = lorryReport?.summary;
       report = {
-        title: 'Lorry Audit Report',
+        title: 'Outlet Audit Report',
         subtitle: period,
         orientation: 'landscape',
         summary: s
@@ -329,16 +257,16 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
         tables: [
           ...(lorryReport?.lorrySummaries?.length
             ? [{
-                title: 'Lorry-wise Summary',
+                title: 'Outlet-wise Summary',
                 columns: [
-                  { label: 'Lorry' }, { label: 'Driver' }, { label: 'Route' },
+                  { label: 'Outlet' }, { label: 'Manager' },
                   { label: 'Loadings', align: 'right' as const }, { label: 'Bills', align: 'right' as const },
                   { label: 'Units Sold', align: 'right' as const }, { label: 'Total Sales', align: 'right' as const },
                   { label: 'Cash', align: 'right' as const }, { label: 'Credit', align: 'right' as const },
                   { label: 'Dues Coll.', align: 'right' as const }, { label: 'Cash %', align: 'right' as const }
                 ],
                 rows: lorryReport.lorrySummaries.map((l) => [
-                  l.vehicleNumber, l.driverName, l.routeName || '', l.loadingsCount, l.ordersCount,
+                  l.vehicleNumber, l.driverName, l.loadingsCount, l.ordersCount,
                   l.totalSoldItems, m(l.totalAllSales), m(l.totalCashSales), m(l.totalCreditSale), m(l.duesCollected), fmtPct(l.cashRatio)
                 ])
               }]
@@ -346,20 +274,20 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
           {
             title: 'Loading Sheets',
             columns: [
-              { label: 'Loading #' }, { label: 'Date' }, { label: 'Lorry' }, { label: 'Driver' }, { label: 'Route' },
+              { label: 'Loading #' }, { label: 'Date' }, { label: 'Outlet' }, { label: 'Manager' },
               { label: 'Status' }, { label: 'Loaded', align: 'right' }, { label: 'Sold', align: 'right' },
               { label: 'Free', align: 'right' }, { label: 'Returned', align: 'right' },
               { label: 'Total Sales', align: 'right' }, { label: 'Cash', align: 'right' }, { label: 'Credit', align: 'right' },
               { label: 'Dues Coll.', align: 'right' }
             ],
-            note: 'Each loading counts the bills made from that loading until the same lorry\'s next loading. Cash = paid on the bill when it was made (cash or cheque); Credit = left unpaid; Dues Coll. = money collected for earlier bills on that trip.',
+            note: 'Each loading counts the bills made from that loading until the same outlet\'s next loading. Cash = paid on the bill when it was made (cash or cheque); Credit = left unpaid; Dues Coll. = money collected for earlier bills on that day.',
             rows: lorryLoadings.map((l: any) => {
               const allSales = l.totalAllSales ?? l.totalSalesAmount ?? 0;
               const cashSales = l.totalCashSales ?? l.cashCollected ?? 0;
               const creditSales = l.totalCreditSale ?? (l.creditGiven > 0 ? l.creditGiven : Math.max(0, allSales - cashSales));
               return [
                 l.loadingNumber, fmtDate(l.date), l.lorry?.vehicleNumber || '', l.lorry?.driverName || '',
-                l.lorry?.route?.name || '', l.status, l.totalLoadedItems || 0, l.totalSoldItems || 0,
+                l.status, l.totalLoadedItems || 0, l.totalSoldItems || 0,
                 l.totalFreeItems || 0, l.totalReturnedItems || 0, m(allSales), m(cashSales), m(creditSales), m(l.duesCollected)
               ];
             })
@@ -379,12 +307,12 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
       });
       const s = returnsReport.summary;
       const filters = [
-        selectedVehicleFilter !== 'ALL' ? `Vehicle: ${returnsReport.vehicles.find((v) => (v.lorryId || 'COUNTER') === selectedVehicleFilter)?.vehicleNumber || selectedVehicleFilter}` : '',
+        selectedVehicleFilter !== 'ALL' ? `Outlet: ${returnsReport.vehicles.find((v) => (v.lorryId || 'COUNTER') === selectedVehicleFilter)?.vehicleNumber || selectedVehicleFilter}` : '',
         returnTypeFilter !== 'ALL' ? `Type: ${returnTypeFilter}` : '',
         returnSearch.trim() ? `Search: "${returnSearch.trim()}"` : ''
       ].filter(Boolean).join(' • ');
       report = {
-        title: 'Vehicle Returns & Damages Report',
+        title: 'Outlet Returns & Damages Report',
         subtitle: [period, filters].filter(Boolean).join(' • '),
         orientation: 'landscape',
         summary: [
@@ -396,22 +324,22 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
         ],
         tables: [
           {
-            title: 'Vehicle-wise Summary',
+            title: 'Outlet-wise Summary',
             columns: [
-              { label: 'Vehicle' }, { label: 'Driver' }, { label: 'Route' },
+              { label: 'Outlet' }, { label: 'Manager' },
               { label: 'Damage Units', align: 'right' }, { label: 'Damage Value', align: 'right' },
               { label: 'Resale Units', align: 'right' }, { label: 'Resale Value', align: 'right' },
               { label: 'Total Value', align: 'right' }, { label: 'Bills', align: 'right' }
             ],
             rows: returnsReport.vehicles.map((v) => [
-              v.vehicleNumber, v.driverName, v.routeName || '', v.damageCount, m(v.damageValue),
+              v.vehicleNumber, v.driverName, v.damageCount, m(v.damageValue),
               v.resaleCount, m(v.resaleValue), m(v.totalReturnsValue), v.billsWithReturnsCount
             ])
           },
           {
             title: `Returned Items (${items.length})`,
             columns: [
-              { label: 'Date' }, { label: 'Bill #' }, { label: 'Vehicle' }, { label: 'Customer' }, { label: 'Product' },
+              { label: 'Date' }, { label: 'Bill #' }, { label: 'Outlet' }, { label: 'Customer' }, { label: 'Product' },
               { label: 'Type' }, { label: 'Qty', align: 'right' }, { label: 'Rate', align: 'right' },
               { label: 'Total', align: 'right' }, { label: 'Reason' }
             ],
@@ -422,36 +350,6 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
             footer: ['', '', '', '', '', 'TOTAL', items.reduce((a, r) => a + (r.quantity || 0), 0), '', m(items.reduce((a, r) => a + (r.total || 0), 0)), '']
           }
         ]
-      };
-    } else if (activeTab === 'ROUTES') {
-      const sum = (k: string) => routeSummaries.reduce((a, r) => a + (r[k] || 0), 0);
-      report = {
-        title: 'Routes Distribution Performance Report',
-        subtitle: period,
-        orientation: 'landscape',
-        summary: [
-          { label: 'Total Sales', value: m(sum('totalSales')) },
-          { label: 'Paid on Bill (cash/cheque)', value: m(sum('totalCash')) },
-          { label: 'Credit Given', value: m(sum('totalCredit')) },
-          { label: 'Returns', value: m(sum('totalReturns')) },
-          { label: 'Outstanding (current)', value: m(sum('totalOutstanding')) }
-        ],
-        tables: [{
-          title: 'Route-wise Settlement Audit',
-          columns: [
-            { label: 'Code' }, { label: 'Route' }, { label: 'Lorry' }, { label: 'Outlets', align: 'right' },
-            { label: 'Bills', align: 'right' }, { label: 'Net Sales', align: 'right' }, { label: 'Cash', align: 'right' },
-            { label: 'Credit', align: 'right' }, { label: 'Returns', align: 'right' }, { label: 'Outstanding', align: 'right' },
-            { label: 'Owing Customers', align: 'right' }
-          ],
-          rows: routeSummaries.map((r) => [
-            r.code, r.name, r.lorry?.vehicleNumber || 'Unassigned', r.customerCount, r.totalBills, m(r.totalSales),
-            m(r.totalCash), m(r.totalCredit), m(r.totalReturns), m(r.totalOutstanding), r.outstandingCustomersCount ?? ''
-          ]),
-          footer: ['', 'ALL ROUTES', '', sum('customerCount'), sum('totalBills'), m(sum('totalSales')), m(sum('totalCash')),
-            m(sum('totalCredit')), m(sum('totalReturns')), m(sum('totalOutstanding')), sum('outstandingCustomersCount')],
-          note: 'Outstanding shows current unpaid customer balances (not limited to the selected period).'
-        }]
       };
     } else if (activeTab === 'SALES') {
       const orders: any[] = salesData?.orders || [];
@@ -467,7 +365,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
         tables: [{
           title: 'Bills',
           columns: [
-            { label: 'Bill #' }, { label: 'Paper Slip' }, { label: 'Date' }, { label: 'Customer' }, { label: 'Lorry' },
+            { label: 'Bill #' }, { label: 'Paper Slip' }, { label: 'Date' }, { label: 'Customer' }, { label: 'Outlet' },
             { label: 'Subtotal', align: 'right' }, { label: 'Discount', align: 'right' }, { label: 'Net Total', align: 'right' },
             { label: 'Payment' }, { label: 'Status' }
           ],
@@ -556,41 +454,38 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
         }
       ] : [];
       report = {
-        title: detail ? `Sales Rep Report — ${detail.rep.fullName}` : 'Sales Reps Performance Report',
+        title: detail ? `Cashier Report — ${detail.rep.fullName}` : 'Cashiers Performance Report',
         subtitle: period,
         orientation: 'landscape',
         summary: [
-          { label: 'Rep Sales', value: m(s.totalRepSales) },
+          { label: 'Cashier Sales', value: m(s.totalRepSales) },
           { label: 'Cash', value: m(s.totalRepCash) },
           { label: 'Credit', value: m(s.totalRepCredit) },
           { label: 'Bills', value: s.totalRepBills },
-          { label: 'Active Reps', value: s.activeRepsCount },
-          { label: 'Avg Monthly Target', value: fmtPct(s.avgMonthlyAchievement) }
+          { label: 'Active Cashiers', value: s.activeRepsCount }
         ],
         tables: [
           {
-            title: 'Rep-wise Summary',
+            title: 'Cashier-wise Summary',
             columns: [
-              { label: 'Rep' }, { label: 'Lorry' }, { label: 'Route' }, { label: 'Bills', align: 'right' },
+              { label: 'Cashier' }, { label: 'Outlet' }, { label: 'Bills', align: 'right' },
               { label: 'Period Sales', align: 'right' }, { label: 'Cash', align: 'right' }, { label: 'Credit', align: 'right' },
-              { label: 'Target', align: 'right' }, { label: 'Target %', align: 'right' },
-              { label: 'Month Sales', align: 'right' }, { label: 'Monthly Target', align: 'right' }, { label: 'Monthly %', align: 'right' }
+              { label: 'Month Sales', align: 'right' }
             ],
             rows: repReport.repSummaries.map((r) => [
-              r.fullName, r.vehicleNumber || '', r.routeName || '', r.ordersCount, m(r.periodSales), m(r.periodCash),
-              m(r.periodCredit), m(r.periodTarget ?? r.dailyTarget), fmtPct(r.dailyAchievementPercentage), m(r.monthToDateSales),
-              m(r.monthlyTarget), fmtPct(r.monthlyAchievementPercentage)
+              r.fullName, r.vehicleNumber || '', r.ordersCount, m(r.periodSales), m(r.periodCash),
+              m(r.periodCredit), m(r.monthToDateSales)
             ])
           },
           {
-            title: `Rep Bills (${printOrders.length})`,
+            title: `Cashier Bills (${printOrders.length})`,
             columns: [
-              { label: 'Bill #' }, { label: 'Date' }, { label: 'Rep' }, { label: 'Customer' }, { label: 'Route' },
+              { label: 'Bill #' }, { label: 'Date' }, { label: 'Cashier' }, { label: 'Customer' }, { label: 'Outlet' },
               { label: 'Net Total', align: 'right' }, { label: 'Paid on Bill', align: 'right' }, { label: 'Credit Given', align: 'right' },
               { label: 'Balance Now', align: 'right' }, { label: 'Method' }, { label: 'Status' }
             ],
             rows: printOrders.map((o) => [
-              o.paperBillNumber || o.orderNumber, fmtDate(o.createdAt), o.repName, o.customerName, o.routeName || '',
+              o.paperBillNumber || o.orderNumber, fmtDate(o.createdAt), o.repName, o.customerName, o.vehicleNumber || 'Warehouse',
               m(o.netTotal), m(o.paidAtBilling ?? o.cashReceived), m(o.creditAtBilling ?? 0), m(o.balanceAmount), o.paymentMethod, o.paymentStatus
             ]),
             footer: ['TOTAL', '', '', '', '', m(printOrders.reduce((a, o) => a + (o.netTotal || 0), 0)),
@@ -616,10 +511,10 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 border-b border-slate-200/80 pb-4 sm:pb-6 print:hidden">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1D1D1F]">
-            Reports & Fleet Audit
+            Reports & Outlet Audit
           </h1>
           <p className="text-slate-500 text-xs sm:text-sm mt-0.5 sm:mt-1">
-            Reconciliation sheets for 3 lorries, route analysis, driver bills, and warehouse stock flow.
+            Outlet settlements, sales, returns and warehouse stock flow.
           </p>
         </div>
 
@@ -656,7 +551,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
             className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap ${activeTab === 'LORRIES' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
           >
-            <Truck className="w-3.5 h-3.5 text-blue-600" /> Lorry Audit
+            <Store className="w-3.5 h-3.5 text-blue-600" /> Outlet Audit
           </button>
           <button
             onClick={() => setActiveTab('SETTLEMENTS')}
@@ -670,21 +565,14 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
             className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap ${activeTab === 'RETURNS' ? 'bg-white text-amber-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
           >
-            <RotateCcw className="w-3.5 h-3.5 text-amber-600" /> Vehicle Returns
+            <RotateCcw className="w-3.5 h-3.5 text-amber-600" /> Outlet Returns
           </button>
           <button
             onClick={() => setActiveTab('REPS')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap ${activeTab === 'REPS' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
           >
-            <Users className="w-3.5 h-3.5 text-blue-600" /> Sales Reps
-          </button>
-          <button
-            onClick={() => setActiveTab('ROUTES')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap ${activeTab === 'ROUTES' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-          >
-            <Compass className="w-3.5 h-3.5 text-emerald-600" /> Routes
+            <Users className="w-3.5 h-3.5 text-blue-600" /> Cashiers
           </button>
           <button
             onClick={() => setActiveTab('SALES')}
@@ -746,13 +634,12 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
           <div className="flex justify-between items-start">
             <div>
               <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-                {activeTab === 'LORRIES' && 'Lorry Morning Load & Evening Settlement Audit'}
-                {activeTab === 'RETURNS' && 'Vehicle-Wise Returns & Damage Goods Audit'}
-                {activeTab === 'REPS' && 'Sales Reps Quota Performance & Route Distribution Audit'}
-                {activeTab === 'ROUTES' && `${routeSummaries.length || 3} Routes Distribution Performance Analysis`}
-                {activeTab === 'SALES' && 'Daily Driver Sales Bills Log'}
+                {activeTab === 'LORRIES' && 'Outlet Stock Sent & Day-End Audit'}
+                {activeTab === 'RETURNS' && 'Outlet-wise Returns & Damage Goods Audit'}
+                {activeTab === 'REPS' && 'Sales by Outlet Cashier'}
+                {activeTab === 'SALES' && 'Daily Sales Bills'}
                 {activeTab === 'STOCK' && 'Central Warehouse Stock Movements (Inbounds, Loads, Returns)'}
-                {activeTab === 'BALANCES' && 'Route Retail Customer Credit Statements'}
+                {activeTab === 'BALANCES' && 'Customer Credit Statements'}
                 {activeTab === 'PAYMENTS' && 'Payments Received (Cash, Cheque & Bank)'}
               </h2>
               <div className="flex items-center gap-3 text-xs text-slate-400 mt-1">
@@ -793,10 +680,10 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
               <div>
                 <div className="flex items-center justify-between mb-2.5">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Fleet Sales & Settlement Summary ({getPresetLabel()})
+                    Outlet Sales & Settlement Summary ({getPresetLabel()})
                   </span>
                   <span className="text-xs font-semibold text-slate-500">
-                    {summary.totalLoadingsCount} dispatches • {summary.totalSoldItems} units sold
+                    {summary.totalLoadingsCount} gate passes • {summary.totalSoldItems} units sold
                   </span>
                 </div>
 
@@ -815,7 +702,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                       {formatMoney(summary.totalAllSales)}
                     </div>
                     <p className="text-[11px] text-slate-500 font-medium">
-                      Value of all bills made on these trips
+                      Value of all bills made on these days
                     </p>
                   </div>
 
@@ -871,7 +758,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                   </div>
 
                   {(summary.totalDuesCollected || 0) > 0 && (
-                    <span className="font-medium text-slate-600" title="Money collected for earlier bills while on these trips (not part of the sales above)">
+                    <span className="font-medium text-slate-600" title="Money collected for earlier bills while on these days (not part of the sales above)">
                       + Old dues collected: <strong className="text-slate-900 font-mono">{formatMoney(summary.totalDuesCollected)}</strong>
                     </span>
                   )}
@@ -888,10 +775,10 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                 <div>
                   <div className="flex items-center justify-between mb-2.5">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      Lorry-Wise Cash & Credit Reconciliation
+                      Outlet-wise Cash & Credit Reconciliation
                     </span>
                     <span className="text-[11px] text-slate-400">
-                      Individual vehicle breakdown
+                      Each outlet
                     </span>
                   </div>
 
@@ -902,14 +789,11 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                           <span className="font-mono text-xs font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-xl">
                             {l.vehicleNumber}
                           </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/60">
-                            {l.routeName || 'Assigned Route'}
-                          </span>
                         </div>
 
                         <div>
                           <div className="text-xs text-slate-500">
-                            Driver: <strong className="text-slate-800">{l.driverName}</strong>
+                            Manager: <strong className="text-slate-800">{l.driverName}</strong>
                           </div>
                           <div className="flex items-baseline justify-between mt-1.5">
                             <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Total Sales</span>
@@ -971,8 +855,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                       <tr className="bg-slate-50/80 text-slate-500 text-[11px] font-bold uppercase tracking-wider border-b border-slate-100">
                         <th className="py-3 px-3.5">Gate Pass #</th>
                         <th className="py-3 px-3.5">Date</th>
-                        <th className="py-3 px-3.5">Lorry / Driver</th>
-                        <th className="py-3 px-3.5">Route</th>
+                        <th className="py-3 px-3.5">Outlet / Manager</th>
                         <th className="py-3 px-3 text-center">Loaded</th>
                         <th className="py-3 px-3 text-center">Paid Sold</th>
                         <th className="py-3 px-3 text-center">Free</th>
@@ -980,7 +863,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                         <th className="py-3 px-3.5 text-right">Total All Sales</th>
                         <th className="py-3 px-3.5 text-right text-emerald-700" title="Paid on the bill when it was made (cash or cheque)">Cash Sales</th>
                         <th className="py-3 px-3.5 text-right text-amber-700" title="Left unpaid on the bill when it was made">Credit Sale</th>
-                        <th className="py-3 px-3.5 text-right" title="Money collected for earlier bills on this trip (not part of this trip's sales)">Dues Collected</th>
+                        <th className="py-3 px-3.5 text-right" title="Money collected for earlier bills on this day (not part of this day's sales)">Dues Collected</th>
                         <th className="py-3 px-3.5 text-center">Status</th>
                         <th className="py-3 px-3.5 text-center print:hidden">Action</th>
                       </tr>
@@ -989,7 +872,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                       {lorryLoadings.length === 0 ? (
                         <tr>
                           <td colSpan={14} className="p-8 text-center text-slate-400">
-                            No lorry loadings recorded for {getPresetLabel().toLowerCase()}.
+                            No outlet loadings recorded for {getPresetLabel().toLowerCase()}.
                           </td>
                         </tr>
                       ) : (
@@ -1008,7 +891,6 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                                 <span className="font-bold text-slate-800 block">{load.lorry?.vehicleNumber}</span>
                                 <span className="text-slate-400 text-[11px]">{load.lorry?.driverName}</span>
                               </td>
-                              <td className="py-3 px-3.5 font-medium text-slate-700">{load.lorry?.route?.name || '—'}</td>
                               <td className="py-3 px-3 text-center font-mono font-bold text-slate-900">{load.totalLoadedItems}</td>
                               <td className="py-3 px-3 text-center font-mono font-bold text-emerald-600">{load.totalSoldItems}</td>
                               <td className="py-3 px-3 text-center font-mono font-semibold text-blue-600">
@@ -1056,7 +938,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                     <tfoot className="bg-slate-50/90 border-t-2 border-slate-200 font-bold text-xs text-slate-900">
                       <tr>
                         <td colSpan={4} className="py-3.5 px-3.5 uppercase tracking-wider text-slate-600 font-extrabold text-[11px]">
-                          All Dispatches Total
+                          All Outlets Total
                         </td>
                         <td className="py-3.5 px-3 text-center font-mono">{summary.totalLoadedItems}</td>
                         <td className="py-3.5 px-3 text-center font-mono text-emerald-600">{summary.totalSoldItems}</td>
@@ -1152,14 +1034,14 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                 {/* 4. Fleet Vehicles Active */}
                 <div className="bg-blue-50/50 border border-blue-200/70 rounded-2xl p-4 sm:p-5 space-y-2">
                   <div className="flex items-center justify-between text-blue-800">
-                    <span className="text-xs font-bold uppercase tracking-wider">Fleet Coverage</span>
-                    <Truck className="w-4 h-4 text-blue-500" />
+                    <span className="text-xs font-bold uppercase tracking-wider">Outlets</span>
+                    <Store className="w-4 h-4 text-blue-500" />
                   </div>
                   <div className="text-xl sm:text-2xl font-black text-blue-900 font-mono">
-                    {returnsReport.summary.totalVehiclesWithReturns} Vehicles
+                    {returnsReport.summary.totalVehiclesWithReturns} Outlets
                   </div>
                   <div className="text-[11px] text-blue-700 flex items-center justify-between">
-                    <span>{returnsReport.summary.totalEveningUnsoldUnits} unsold route units</span>
+                    <span>{returnsReport.summary.totalEveningUnsoldUnits} unsold units</span>
                     <span className="text-[10px] bg-white/70 px-1.5 py-0.5 rounded font-mono font-bold">Settled</span>
                   </div>
                 </div>
@@ -1169,10 +1051,10 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                    Vehicle-Wise Return Summaries
+                    Outlet-wise Return Summaries
                   </span>
                   <span className="text-xs text-slate-400 font-medium">
-                    Click a vehicle to filter its line items below
+                    Click an outlet to filter its line items below
                   </span>
                 </div>
 
@@ -1197,13 +1079,13 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <div className="flex items-center gap-1.5">
-                              <Truck className={`w-4 h-4 ${v.lorryId ? 'text-blue-600' : 'text-slate-500'}`} />
+                              <Store className={`w-4 h-4 ${v.lorryId ? 'text-blue-600' : 'text-slate-500'}`} />
                               <span className="font-bold text-sm text-slate-900 font-mono">
                                 {v.vehicleNumber}
                               </span>
                             </div>
                             <p className="text-xs text-slate-500 mt-0.5">
-                              {v.driverName} {v.routeCode && <span className="font-mono text-slate-400">({v.routeCode})</span>}
+                              {v.driverName}
                             </p>
                           </div>
                           <div className="text-right">
@@ -1270,16 +1152,16 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                 </div>
               </div>
 
-              {/* Route / customer / item analysis with A4 prints */}
+              {/* Outlet / customer / item analysis with A4 prints */}
               <ReturnsAnalysisPanel
                 items={returnsReport.recentReturnItems}
                 periodLabel={`${getPresetLabel()}${datePreset === 'custom' && (dateRange.from || dateRange.to) ? ` (${fmtDate(dateRange.from)} – ${fmtDate(dateRange.to)})` : ''}`}
                 scopeLabel={
                   selectedVehicleFilter === 'ALL'
-                    ? 'All vehicles'
+                    ? 'All outlets'
                     : selectedVehicleFilter === 'COUNTER'
                       ? 'Warehouse counter'
-                      : returnsReport.vehicles?.find((v) => v.lorryId === selectedVehicleFilter)?.vehicleNumber || 'Selected vehicle'
+                      : returnsReport.vehicles?.find((v) => v.lorryId === selectedVehicleFilter)?.vehicleNumber || 'Selected outlet'
                 }
               />
 
@@ -1297,7 +1179,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                           : 'bg-white text-slate-600 hover:text-slate-900 border border-slate-200'
                       }`}
                     >
-                      All Vehicles ({returnsReport.recentReturnItems.length})
+                      All Outlets ({returnsReport.recentReturnItems.length})
                     </button>
                     {returnsReport.vehicles.map((v) => (
                       <button
@@ -1344,7 +1226,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                     <thead className="bg-slate-50 text-slate-500 text-[10px] font-bold uppercase tracking-wider border-b border-slate-200/80">
                       <tr>
                         <th className="p-3 pl-4">Date / Time</th>
-                        <th className="p-3">Vehicle & Driver</th>
+                        <th className="p-3">Outlet & Manager</th>
                         <th className="p-3">Bill / Slip #</th>
                         <th className="p-3">Customer</th>
                         <th className="p-3">Product Name & SKU</th>
@@ -1359,7 +1241,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                       {filteredItems.length === 0 ? (
                         <tr>
                           <td colSpan={10} className="p-8 text-center text-slate-400">
-                            No return or damage items found matching the selected vehicle and date filter.
+                            No return or damage items found matching the selected outlet and date filter.
                           </td>
                         </tr>
                       ) : (
@@ -1377,7 +1259,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                               </span>
                               <span className="text-[10px] text-slate-500">{item.driverName}</span>
                               {item.collectedVehicleNumber && item.collectedVehicleNumber !== item.vehicleNumber && (
-                                <span className="block text-[10px] text-amber-600" title="Sold by the vehicle above, taken back by this one">
+                                <span className="block text-[10px] text-amber-600" title="Sold by the outlet above, taken back by this one">
                                   Collected by {item.collectedVehicleNumber}
                                 </span>
                               )}
@@ -1454,7 +1336,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
             return (
               <div className="py-12 text-center text-slate-400">
                 <Users className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                <p className="text-sm font-semibold">No Sales Rep data found for this period.</p>
+                <p className="text-sm font-semibold">No Cashier data found for this period.</p>
               </div>
             );
           }
@@ -1472,7 +1354,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <div className="p-4 bg-slate-50/70 border border-slate-200/80 rounded-2xl space-y-1">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-                    Total Rep Field Sales
+                    Total Cashier Sales
                   </span>
                   <div className="flex items-baseline justify-between">
                     <span className="font-mono text-xl sm:text-2xl font-bold text-slate-900">
@@ -1514,14 +1396,11 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
 
                 <div className="p-4 bg-blue-50/50 border border-blue-200/70 rounded-2xl space-y-1">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-blue-800 block">
-                    Avg Quota Attainment
+                    Active Cashiers
                   </span>
                   <div className="flex items-baseline justify-between">
                     <span className="font-mono text-xl sm:text-2xl font-bold text-blue-700">
-                      {summary.avgDailyAchievement}%
-                    </span>
-                    <span className="text-xs font-semibold text-blue-600">
-                      {summary.activeRepsCount} Active Reps
+                      {summary.activeRepsCount}
                     </span>
                   </div>
                 </div>
@@ -1551,49 +1430,30 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                 </div>
               </div>
 
-              {/* Rep-Wise Quota Performance Cards */}
+              {/* Sales by cashier */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                    Sales Reps Breakdown & Quota Achievement
+                    Sales by Cashier
                   </h3>
                   <span className="text-xs text-slate-400">
-                    {repSummaries.length} Representatives
+                    {repSummaries.length} cashiers
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   {repSummaries.map((r) => {
-                    const badgeStyles =
-                      r.statusBadge === 'MET_TARGET'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60'
-                        : r.statusBadge === 'ON_TRACK'
-                        ? 'bg-blue-50 text-blue-700 border-blue-200/60'
-                        : 'bg-amber-50 text-amber-700 border-amber-200/60';
-
-                    const badgeLabel =
-                      r.statusBadge === 'MET_TARGET'
-                        ? 'Target Met'
-                        : r.statusBadge === 'ON_TRACK'
-                        ? 'On Track'
-                        : 'In Progress';
-
                     return (
                       <div key={r.repId} className="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-2xs space-y-3.5 hover:border-slate-300 transition">
                         <div className="flex items-start justify-between">
                           <div>
                             <div className="flex items-center gap-2">
                               <span className="font-bold text-slate-900 text-sm">{r.fullName}</span>
-                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeStyles}`}>
-                                {badgeLabel}
-                              </span>
                             </div>
                             <div className="text-xs text-slate-500 mt-1 flex items-center gap-1.5 flex-wrap">
                               <span className="font-mono font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md text-[11px]">
-                                {r.vehicleNumber || 'No Lorry'}
+                                {r.vehicleNumber || 'No Outlet'}
                               </span>
-                              <span className="text-slate-400">•</span>
-                              <span className="text-slate-600 font-medium">{r.routeName || 'General Route'}</span>
                             </div>
                           </div>
                         </div>
@@ -1616,50 +1476,9 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                           </div>
                         </div>
 
-                        {/* Daily Target Progress */}
-                        <div className="space-y-1.5 pt-1">
-                          <div className="flex justify-between items-baseline text-xs">
-                            <span className="text-slate-500 font-medium">{(r.periodDays ?? 1) > 1 ? `Target (${r.periodDays} days)` : 'Daily Target'}</span>
-                            <div className="text-right">
-                              <span className="font-mono font-bold text-slate-800 text-xs">
-                                {r.dailyAchievementPercentage}%
-                              </span>
-                              <span className="text-[10px] text-slate-400 ml-1.5">
-                                ({formatMoney(r.periodTarget ?? r.dailyTarget)})
-                              </span>
-                            </div>
-                          </div>
-                          <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${
-                                r.dailyAchievementPercentage >= 100 ? 'bg-emerald-500' : 'bg-blue-600'
-                              }`}
-                              style={{ width: `${Math.min(r.dailyAchievementPercentage, 100)}%` }}
-                            />
-                          </div>
-                        </div>
-
-                        {/* Month to Date Progress */}
-                        <div className="space-y-1.5">
-                          <div className="flex justify-between items-baseline text-xs">
-                            <span className="text-slate-500 font-medium">Month-to-Date</span>
-                            <div className="text-right">
-                              <span className="font-mono font-bold text-slate-800 text-xs">
-                                {r.monthlyAchievementPercentage}%
-                              </span>
-                              <span className="text-[10px] text-slate-400 ml-1.5">
-                                ({formatMoney(r.monthToDateSales)} / {formatMoney(r.monthlyTarget)})
-                              </span>
-                            </div>
-                          </div>
-                          <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${
-                                r.monthlyAchievementPercentage >= 100 ? 'bg-emerald-500' : 'bg-indigo-600'
-                              }`}
-                              style={{ width: `${Math.min(r.monthlyAchievementPercentage, 100)}%` }}
-                            />
-                          </div>
+                        <div className="flex justify-between items-baseline text-xs">
+                          <span className="text-slate-500 font-medium">Month-to-Date</span>
+                          <span className="font-mono font-bold text-slate-800">{formatMoney(r.monthToDateSales)}</span>
                         </div>
 
                         {/* Cash vs Credit Mini Cards */}
@@ -1704,7 +1523,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
               <div className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-2xs">
                 <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                   <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                    Sales Reps Orders & Invoices Log
+                    Bills by Cashier
                   </span>
                   <span className="text-[11px] text-slate-500 font-semibold bg-white border border-slate-200 px-2 py-0.5 rounded-md">
                     {repOrders.length} Invoices • {getPresetLabel()}
@@ -1717,9 +1536,9 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                       <tr className="bg-slate-50/80 text-slate-500 text-[11px] font-bold uppercase tracking-wider border-b border-slate-100">
                         <th className="py-3 px-3.5">Bill #</th>
                         <th className="py-3 px-3.5">Date</th>
-                        <th className="py-3 px-3.5">Sales Rep</th>
+                        <th className="py-3 px-3.5">Cashier</th>
                         <th className="py-3 px-3.5">Retail Client</th>
-                        <th className="py-3 px-3.5">Route / Lorry</th>
+                        <th className="py-3 px-3.5">Outlet</th>
                         <th className="py-3 px-3.5 text-right">Net Total</th>
                         <th className="py-3 px-3.5 text-right" title="Paid on the bill when it was made (cash or cheque)">Paid on Bill</th>
                         <th className="py-3 px-3.5">Method</th>
@@ -1757,8 +1576,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                               <span className="text-[10px] font-mono text-slate-400">{ord.customerCode}</span>
                             </td>
                             <td className="py-3 px-3.5 text-slate-600">
-                              <span className="font-medium text-slate-800 block">{ord.routeName || 'General'}</span>
-                              <span className="text-[10px] text-slate-400">{ord.vehicleNumber || 'Warehouse'}</span>
+                              <span className="font-medium text-slate-800 block">{ord.vehicleNumber || 'Warehouse'}</span>
                             </td>
                             <td className="py-3 px-3.5 text-right font-mono font-bold text-slate-900">
                               {formatMoney(ord.netTotal)}
@@ -1814,7 +1632,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                     <tfoot className="bg-slate-50/90 border-t-2 border-slate-200 font-bold text-xs text-slate-900">
                       <tr>
                         <td colSpan={5} className="py-3.5 px-3.5 uppercase tracking-wider text-slate-600 font-extrabold text-[11px]">
-                          Total All Sales Reps Orders
+                          Total All Cashiers Orders
                         </td>
                         <td className="py-3.5 px-3.5 text-right font-mono text-slate-900">
                           {formatMoney(summary.totalRepSales)}
@@ -1826,289 +1644,6 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                           {Math.round(cashRatio)}% Cash Collected
                         </td>
                         {(onViewInvoice || onEditBill) && <td />}
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* 2. ROUTES REPORT */}
-        {activeTab === 'ROUTES' && (() => {
-          const totalSalesAll = routeSummaries.reduce((sum, r) => sum + (r.totalSales || 0), 0);
-          const totalCashAll = routeSummaries.reduce((sum, r) => sum + (r.totalCash || 0), 0);
-          const totalCreditAll = routeSummaries.reduce((sum, r) => sum + (r.totalCredit || 0), 0);
-          const totalBillsAll = routeSummaries.reduce((sum, r) => sum + (r.totalBills || 0), 0);
-          const totalReturnsAll = routeSummaries.reduce((sum, r) => sum + (r.totalReturns || 0), 0);
-          const totalOutstandingAll = routeSummaries.reduce((sum, r) => sum + (r.totalOutstanding || 0), 0);
-
-          return (
-            <div className="space-y-6">
-              {/* Analytics: which routes carry the most returns and outstanding */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 print:grid-cols-2">
-                <RouteRankingChart
-                  title="Returns by Route"
-                  subtitle={`Value of returned / damaged goods deducted from bills • ${getPresetLabel()}`}
-                  color="#257de0"
-                  formatValue={formatMoney}
-                  emptyText="No returns recorded in this period."
-                  data={routeSummaries.map((r) => ({
-                    id: r.id,
-                    label: r.name,
-                    code: r.code,
-                    value: r.totalReturns || 0,
-                    detail: `${r.returnBillsCount || 0} ${(r.returnBillsCount || 0) === 1 ? 'bill' : 'bills'} with returns`
-                  }))}
-                />
-                <RouteRankingChart
-                  title="Outstanding by Route"
-                  subtitle="Current unpaid customer balances (all periods)"
-                  color="#f47230"
-                  formatValue={formatMoney}
-                  emptyText="No customers have outstanding balances."
-                  data={routeSummaries.map((r) => ({
-                    id: r.id,
-                    label: r.name,
-                    code: r.code,
-                    value: r.totalOutstanding || 0,
-                    detail: `${r.outstandingCustomersCount || 0} of ${r.customerCount || 0} customers owing`
-                  }))}
-                  onBarClick={(id) => {
-                    const route = routeSummaries.find((r) => r.id === id);
-                    if (route) openRouteOutstanding(route);
-                  }}
-                  barClickHint="Click to view customers"
-                />
-              </div>
-
-              {/* Every route's customers with outstanding balances: ageing + A4 report */}
-              <RouteCustomerOutstandingPanel />
-
-              {/* Route Summary Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {routeSummaries.map((route) => {
-                  const cashRatio = route.totalSales > 0 ? (route.totalCash / route.totalSales) * 100 : 0;
-                  const creditRatio = route.totalSales > 0 ? (route.totalCredit / route.totalSales) * 100 : 0;
-
-                  return (
-                    <div
-                      key={route.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => openRouteOutstanding(route)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          openRouteOutstanding(route);
-                        }
-                      }}
-                      title={`View customers with outstanding balances on ${route.name}`}
-                      className="p-5 bg-slate-50/70 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3.5 hover:border-blue-300 hover:shadow-xs transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    >
-                      {/* Top Header */}
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-bold text-blue-600 bg-white px-2 py-0.5 rounded-lg border border-slate-200/80 shadow-3xs">
-                          {route.code}
-                        </span>
-                        <span className="text-[10px] font-semibold text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
-                          {route.customerCount} Outlets
-                        </span>
-                      </div>
-
-                      {/* Route Name & Lorry */}
-                      <div>
-                        <h3 className="text-sm font-bold text-slate-900">{route.name}</h3>
-                        <div className="text-xs text-slate-500 mt-0.5">
-                          Lorry: <strong className="text-slate-800">{route.lorry?.vehicleNumber || 'Unassigned'}</strong> {route.lorry?.driverName ? `(${route.lorry.driverName})` : ''}
-                        </div>
-                      </div>
-
-                      {/* Total Period Sales Header */}
-                      <div className="pt-2 border-t border-slate-200/70 flex items-baseline justify-between">
-                        <div>
-                          <span className="text-[10px] text-slate-400 block uppercase font-bold tracking-wider">
-                            Period Sales
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-medium">
-                            {route.totalBills} {route.totalBills === 1 ? 'bill' : 'bills'}
-                          </span>
-                        </div>
-                        <span className="font-mono font-bold text-slate-900 text-base">
-                          {formatMoney(route.totalSales)}
-                        </span>
-                      </div>
-
-                      {/* Separate Cash and Credit Sections */}
-                      <div className="grid grid-cols-2 gap-2 text-xs">
-                        {/* Cash Collected Box */}
-                        <div className="p-2.5 bg-emerald-50/70 border border-emerald-200/60 rounded-xl space-y-1">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[10px] text-emerald-800 font-bold uppercase tracking-wider flex items-center gap-1">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                              Cash
-                            </span>
-                            <span className="text-[10px] font-mono font-bold text-emerald-700">
-                              {Math.round(cashRatio)}%
-                            </span>
-                          </div>
-                          <div className="font-mono font-bold text-emerald-700 text-sm">
-                            {formatMoney(route.totalCash)}
-                          </div>
-                          <span className="text-[9px] text-emerald-600/80 block font-medium">
-                            Collected cash
-                          </span>
-                        </div>
-
-                        {/* Credit Given Box */}
-                        <div className="p-2.5 bg-amber-50/70 border border-amber-200/60 rounded-xl space-y-1">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[10px] text-amber-800 font-bold uppercase tracking-wider flex items-center gap-1">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                              Credit
-                            </span>
-                            <span className="text-[10px] font-mono font-bold text-amber-700">
-                              {Math.round(creditRatio)}%
-                            </span>
-                          </div>
-                          <div className="font-mono font-bold text-amber-700 text-sm">
-                            {formatMoney(route.totalCredit)}
-                          </div>
-                          <span className="text-[9px] text-amber-600/80 block font-medium">
-                            Pending credit
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Visual Cash vs Credit Ratio Bar */}
-                      <div className="space-y-1 pt-0.5">
-                        <div className="h-1.5 w-full bg-slate-200/70 rounded-full overflow-hidden flex">
-                          <div
-                            style={{ width: `${cashRatio}%` }}
-                            className="h-full bg-emerald-500 transition-all duration-300"
-                            title={`Cash: ${Math.round(cashRatio)}%`}
-                          />
-                          <div
-                            style={{ width: `${creditRatio}%` }}
-                            className="h-full bg-amber-400 transition-all duration-300"
-                            title={`Credit: ${Math.round(creditRatio)}%`}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Drill-down hint */}
-                      <div className="flex items-center justify-end gap-1 text-[11px] font-semibold text-blue-600 print:hidden">
-                        View outstanding customers
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Route Breakdown & Settlement Audit Table */}
-              <div className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-2xs">
-                <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                    Route-Wise Cash & Credit Settlement Audit
-                  </span>
-                  <span className="text-[11px] text-slate-500 font-semibold bg-white border border-slate-200 px-2 py-0.5 rounded-md">
-                    {getPresetLabel()}
-                  </span>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-bold uppercase text-slate-400 tracking-wider">
-                      <tr>
-                        <th className="py-3 px-4">Route</th>
-                        <th className="py-3 px-4">Lorry / Driver</th>
-                        <th className="py-3 px-3 text-center">Outlets</th>
-                        <th className="py-3 px-3 text-center">Bills</th>
-                        <th className="py-3 px-4 text-right">Total Net Sales</th>
-                        <th className="py-3 px-4 text-right text-emerald-700">Cash Collected</th>
-                        <th className="py-3 px-4 text-right text-amber-700">Credit Given</th>
-                        <th className="py-3 px-4 text-right">Returns</th>
-                        <th className="py-3 px-4 text-right">Outstanding</th>
-                        <th className="py-3 px-4 text-center">Collection Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                      {routeSummaries.map((route) => {
-                        const cashRatio = route.totalSales > 0 ? (route.totalCash / route.totalSales) * 100 : 0;
-                        return (
-                          <tr key={route.id} className="hover:bg-slate-50/60 transition">
-                            <td className="py-3 px-4">
-                              <span className="font-mono font-bold text-blue-600 block">{route.code}</span>
-                              <span className="font-semibold text-slate-900">{route.name}</span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="font-bold text-slate-800 block">{route.lorry?.vehicleNumber || 'Unassigned'}</span>
-                              <span className="text-[11px] text-slate-400">{route.lorry?.driverName || 'No driver assigned'}</span>
-                            </td>
-                            <td className="py-3 px-3 text-center font-mono">{route.customerCount}</td>
-                            <td className="py-3 px-3 text-center font-mono font-bold text-slate-800">{route.totalBills}</td>
-                            <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
-                              {formatMoney(route.totalSales)}
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600 bg-emerald-50/20">
-                              {formatMoney(route.totalCash)}
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono font-bold text-amber-600 bg-amber-50/20">
-                              {formatMoney(route.totalCredit)}
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono text-slate-800">
-                              {formatMoney(route.totalReturns || 0)}
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
-                              {formatMoney(route.totalOutstanding || 0)}
-                            </td>
-                            <td className="py-3 px-4 text-center">
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                cashRatio >= 99
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
-                                  : cashRatio >= 50
-                                  ? 'bg-blue-50 text-blue-700 border border-blue-200/60'
-                                  : 'bg-amber-50 text-amber-700 border border-amber-200/60'
-                              }`}>
-                                {Math.round(cashRatio)}% Cash
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                    <tfoot className="bg-slate-50/90 border-t-2 border-slate-200 font-bold text-xs text-slate-900">
-                      <tr>
-                        <td colSpan={2} className="py-3.5 px-4 uppercase tracking-wider text-slate-600 font-extrabold text-[11px]">
-                          All Routes Total
-                        </td>
-                        <td className="py-3.5 px-3 text-center font-mono text-slate-600">
-                          {routeSummaries.reduce((sum, r) => sum + (r.customerCount || 0), 0)}
-                        </td>
-                        <td className="py-3.5 px-3 text-center font-mono text-slate-900">
-                          {totalBillsAll}
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-mono text-slate-900">
-                          {formatMoney(totalSalesAll)}
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-mono text-emerald-700 bg-emerald-100/40">
-                          {formatMoney(totalCashAll)}
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-mono text-amber-700 bg-amber-100/40">
-                          {formatMoney(totalCreditAll)}
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-mono text-slate-900">
-                          {formatMoney(totalReturnsAll)}
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-mono text-slate-900">
-                          {formatMoney(totalOutstandingAll)}
-                        </td>
-                        <td className="py-3.5 px-4 text-center">
-                          <span className="font-mono text-xs font-bold text-slate-700">
-                            {totalSalesAll > 0 ? Math.round((totalCashAll / totalSalesAll) * 100) : 0}% Overall Cash
-                          </span>
-                        </td>
                       </tr>
                     </tfoot>
                   </table>
@@ -2136,7 +1671,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
               </div>
               <div>
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-0.5 sm:mb-1">
-                  Net Dispatched Sales
+                  Net Sales
                 </span>
                 <span className="text-xl sm:text-2xl font-bold text-emerald-700 font-mono">{formatMoney(salesData.totalNet)}</span>
               </div>
@@ -2148,7 +1683,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                   <tr className="bg-slate-50 text-slate-500 text-xs font-bold uppercase tracking-wider border-b border-slate-100">
                     <th className="py-3 px-3.5">Bill #</th>
                     <th className="py-3 px-3.5">Paper Slip</th>
-                    <th className="py-3 px-3.5">Lorry</th>
+                    <th className="py-3 px-3.5">Outlet</th>
                     <th className="py-3 px-3.5">Retail Client</th>
                     <th className="py-3 px-3.5 text-right">Subtotal</th>
                     <th className="py-3 px-3.5 text-right">Net Total</th>
@@ -2228,7 +1763,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                         >
                           {m.type === 'INBOUND' && <ArrowDownRight className="w-3.5 h-3.5" />}
                           {m.type === 'LORRY_RETURN' && <RotateCcw className="w-3.5 h-3.5" />}
-                          {m.type === 'LORRY_LOAD' && <Truck className="w-3.5 h-3.5" />}
+                          {m.type === 'LORRY_LOAD' && <Store className="w-3.5 h-3.5" />}
                           {m.type}
                         </span>
                       </td>
@@ -2257,52 +1792,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
 
         {/* 5. CUSTOMER BALANCES REPORT */}
         {activeTab === 'BALANCES' && balancesData && (
-          <div className="space-y-4 sm:space-y-6">
-            <div className="bg-slate-50/80 p-4 sm:p-6 rounded-2xl border border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-0.5 sm:mb-1">
-                  Total Outstanding Receivables Across All Accounts
-                </span>
-                <span className="text-2xl sm:text-3xl font-bold text-slate-900 font-mono">
-                  {formatMoney(balancesData.totalOutstanding)}
-                </span>
-              </div>
-              <span className="text-xs font-bold px-3 py-1 bg-amber-100 text-amber-800 rounded-full">
-                {balancesData.count} Accounts with Due Balance
-              </span>
-            </div>
-
-            <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
-              <table className="w-full text-left border-collapse text-xs min-w-[700px]">
-                <thead>
-                  <tr className="bg-slate-50 text-slate-400 text-[10px] font-bold uppercase tracking-wider border-b border-slate-100">
-                    <th className="p-3">Client Code</th>
-                    <th className="p-3">Client Name</th>
-                    <th className="p-3">Assigned Route</th>
-                    <th className="p-3">Phone</th>
-                    <th className="p-3">Pricing Tier</th>
-                    <th className="p-3 text-right">Credit Limit</th>
-                    <th className="p-3 text-right">Balance Due</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {balancesData.customers.map((c: any) => (
-                    <tr key={c.id} className="hover:bg-slate-50/50">
-                      <td className="p-3 font-mono font-bold text-slate-900">{c.code}</td>
-                      <td className="p-3 font-semibold text-slate-900">{c.name}</td>
-                      <td className="p-3 text-slate-600 font-medium">{c.route?.name || 'Local'}</td>
-                      <td className="p-3 font-mono text-slate-600">{c.phone}</td>
-                      <td className="p-3 font-semibold text-slate-700">{c.pricingTier}</td>
-                      <td className="p-3 text-right text-slate-500 font-mono">{formatMoney(c.creditLimit)}</td>
-                      <td className="p-3 text-right font-bold text-amber-700 text-sm font-mono">
-                        {formatMoney(c.outstandingBalance)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <RouteCustomerOutstandingPanel />
         )}
       </div>
       )}
@@ -2315,207 +1805,6 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
         />
       )}
 
-      {/* Route Outstanding Customers Drill-down */}
-      {outstandingRoute && (
-        <div
-          className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 print:hidden"
-          onClick={() => setOutstandingRoute(null)}
-        >
-          <div
-            className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 bg-slate-50/80">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-bold text-blue-600 bg-white px-2 py-0.5 rounded-lg border border-slate-200/80">
-                    {outstandingRoute.code}
-                  </span>
-                  <h3 className="text-base font-bold text-slate-900 truncate">{outstandingRoute.name}</h3>
-                </div>
-                <p className="text-xs text-slate-500 mt-1">Customers with outstanding balances (current, all periods)</p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handlePrintRouteOutstanding}
-                  disabled={outstandingLoading || filteredOutstandingCustomers.length === 0}
-                  className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
-                  title="Print outstanding customers list"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>Print</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOutstandingRoute(null)}
-                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-900 transition cursor-pointer"
-                  title="Close"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Printable sheet (hidden on screen; its contents are copied into the print document) */}
-            <div id="route-outstanding-print" className="hidden">
-              <div className="invoice-a4" style={{ fontFamily: 'Arial, sans-serif', color: '#000' }}>
-                <div style={{ textAlign: 'center', marginBottom: '10px' }}>
-                  <div style={{ fontSize: '18px', fontWeight: 800 }}>
-                    {companySettings?.companyName || 'New Ransiri House of Bakers'}
-                  </div>
-                  <div style={{ fontSize: '15px', fontWeight: 700, marginTop: '4px' }}>
-                    Outstanding Customers — {outstandingRoute.name} ({outstandingRoute.code})
-                  </div>
-                  <div style={{ fontSize: '11px', marginTop: '2px' }}>
-                    Printed: {new Date().toLocaleString()}
-                    {outstandingSearch.trim() ? ` • Filter: "${outstandingSearch.trim()}"` : ''}
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 700, borderTop: '2px solid #000', borderBottom: '2px solid #000', padding: '6px 0', marginBottom: '8px' }}>
-                  <span>Customers owing: {filteredOutstandingCustomers.length} / {outstandingRoute.customerCount} outlets</span>
-                  <span>
-                    Total outstanding: {formatMoney(filteredOutstandingCustomers.reduce((s, c) => s + (c.outstandingBalance || 0), 0))}
-                  </span>
-                </div>
-
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
-                  <thead>
-                    <tr>
-                      {['#', 'Customer', 'Code', 'Shop / Address', 'Phone', 'Credit Limit', 'Outstanding'].map((h, i) => (
-                        <th
-                          key={h}
-                          style={{ borderBottom: '1px solid #000', padding: '4px', textAlign: i >= 5 ? 'right' : 'left', fontWeight: 800 }}
-                        >
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredOutstandingCustomers.map((c, idx) => {
-                      const overLimit = (c.creditLimit || 0) > 0 && (c.outstandingBalance || 0) > c.creditLimit;
-                      const cell = { borderBottom: '1px solid #ccc', padding: '4px', verticalAlign: 'top' as const };
-                      return (
-                        <tr key={c.id}>
-                          <td style={cell}>{idx + 1}</td>
-                          <td style={{ ...cell, fontWeight: 700 }}>{c.name}</td>
-                          <td style={cell}>{c.code || ''}</td>
-                          <td style={cell}>{c.companyName || c.deliveryAddress || ''}</td>
-                          <td style={cell}>{c.phone || ''}</td>
-                          <td style={{ ...cell, textAlign: 'right' }}>{(c.creditLimit || 0) > 0 ? formatMoney(c.creditLimit) : '-'}</td>
-                          <td style={{ ...cell, textAlign: 'right', fontWeight: 800 }}>
-                            {formatMoney(c.outstandingBalance || 0)}{overLimit ? ' *' : ''}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-
-                {filteredOutstandingCustomers.some((c) => (c.creditLimit || 0) > 0 && (c.outstandingBalance || 0) > c.creditLimit) && (
-                  <div style={{ fontSize: '10px', marginTop: '6px' }}>* Over credit limit</div>
-                )}
-              </div>
-            </div>
-
-            {/* Totals */}
-            <div className="px-5 py-3 grid grid-cols-2 gap-3 border-b border-slate-100">
-              <div className="p-3 bg-amber-50/70 border border-amber-200/60 rounded-xl">
-                <span className="text-[10px] text-amber-800 font-bold uppercase tracking-wider block">Total Outstanding</span>
-                <span className="font-mono font-bold text-amber-700 text-base">{formatMoney(outstandingTotal)}</span>
-              </div>
-              <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl">
-                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Customers Owing</span>
-                <span className="font-mono font-bold text-slate-900 text-base">
-                  {outstandingCustomers.length}
-                  <span className="text-xs text-slate-400 font-sans font-semibold"> / {outstandingRoute.customerCount} outlets</span>
-                </span>
-              </div>
-            </div>
-
-            {/* Search */}
-            {outstandingCustomers.length > 0 && (
-              <div className="px-5 pt-3">
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={outstandingSearch}
-                    onChange={(e) => setOutstandingSearch(e.target.value)}
-                    placeholder="Search name, code, shop or phone..."
-                    className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* List */}
-            <div className="flex-1 overflow-y-auto px-5 py-3 space-y-2">
-              {outstandingLoading ? (
-                <div className="py-10 flex items-center justify-center gap-2 text-sm text-slate-500">
-                  <Loader2 className="w-4 h-4 animate-spin" /> Loading customers...
-                </div>
-              ) : outstandingError ? (
-                <div className="py-6 text-center text-sm text-rose-600">{outstandingError}</div>
-              ) : outstandingCustomers.length === 0 ? (
-                <div className="py-10 text-center text-sm text-slate-500">
-                  No customers on this route have an outstanding balance.
-                </div>
-              ) : filteredOutstandingCustomers.length === 0 ? (
-                <div className="py-6 text-center text-sm text-slate-500">No customer matches "{outstandingSearch}".</div>
-              ) : (
-                filteredOutstandingCustomers.map((c, idx) => {
-                  const overLimit = (c.creditLimit || 0) > 0 && (c.outstandingBalance || 0) > c.creditLimit;
-                  return (
-                    <div
-                      key={c.id}
-                      className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
-                        overLimit ? 'bg-rose-50/60 border-rose-200' : 'bg-white border-slate-200/80'
-                      }`}
-                    >
-                      <div className="min-w-0 flex items-start gap-2.5">
-                        <span className="w-6 h-6 shrink-0 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold font-mono flex items-center justify-center">
-                          {idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="text-sm font-bold text-slate-900 truncate">
-                            {c.name}
-                            {c.code && <span className="ml-1.5 text-[10px] font-mono font-semibold text-slate-400">{c.code}</span>}
-                          </div>
-                          {(c.companyName || c.deliveryAddress) && (
-                            <div className="text-xs text-slate-500 truncate">{c.companyName || c.deliveryAddress}</div>
-                          )}
-                          {c.phone && (
-                            <a
-                              href={`tel:${c.phone}`}
-                              className="text-xs text-blue-600 font-medium inline-flex items-center gap-1 hover:underline"
-                            >
-                              <Phone className="w-3 h-3" /> {c.phone}
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className={`font-mono font-bold text-sm ${overLimit ? 'text-rose-700' : 'text-amber-700'}`}>
-                          {formatMoney(c.outstandingBalance || 0)}
-                        </div>
-                        {(c.creditLimit || 0) > 0 && (
-                          <div className={`text-[10px] font-semibold ${overLimit ? 'text-rose-600' : 'text-slate-400'}`}>
-                            {overLimit ? 'Over limit ' : 'Limit '}{formatMoney(c.creditLimit)}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

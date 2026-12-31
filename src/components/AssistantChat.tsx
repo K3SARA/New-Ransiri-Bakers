@@ -6,8 +6,8 @@ const SUGGESTIONS = [
   "How much did we sell today?",
   'Top 10 products this month',
   'Which customers owe the most?',
-  "What's on each lorry right now?",
-  'How do I settle a lorry?',
+  "What's at each outlet right now?",
+  'How do I settle an outlet?',
   'Which products are low in stock?'
 ];
 
@@ -111,7 +111,7 @@ export const AssistantChat: React.FC<{ userId: string }> = ({ userId }) => {
         {messages.length === 0 && (
           <div className="space-y-3">
             <p className="text-sm text-slate-600">
-              Ask about sales, products, customer balances, lorries, stock, bills, expenses, cheques, or how to do something in the app. Add a period like "today", "last month" or "1/12 to 15/12", or a name (lorry, rep, route, customer, product).
+              Ask about sales, products, customer balances, outlets, stock, bills, expenses, cheques, or how to do something in the app. Add a period like "today", "last month" or "1/12 to 15/12", or a name (outlet, cashier, customer, product).
             </p>
             <div className="flex flex-wrap gap-2">
               {SUGGESTIONS.map((s) => (

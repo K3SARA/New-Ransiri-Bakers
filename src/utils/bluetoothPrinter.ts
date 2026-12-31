@@ -141,7 +141,7 @@ export function build80mmEscPosReceipt(order: Order, settings?: SystemSettings |
 
   addLine(dividerLine('='));
   addBytes(COMMANDS.BOLD_ON);
-  addLine(isDirectReturn ? '*** RETURN COLLECTION / CREDIT SLIP ***' : '*** SALES BILL / DELIVERY RECEIPT ***');
+  addLine(isDirectReturn ? '*** RETURN COLLECTION / CREDIT SLIP ***' : '*** SALES BILL / RECEIPT ***');
   addBytes(COMMANDS.BOLD_OFF);
   addLine(dividerLine('='));
 
@@ -156,10 +156,7 @@ export function build80mmEscPosReceipt(order: Order, settings?: SystemSettings |
   addBytes(COMMANDS.BOLD_OFF);
 
   if (order.lorry) {
-    addLine(`Lorry: ${order.lorry.vehicleNumber} | Driver: ${order.lorry.driverName}`);
-    if (order.route?.name || order.lorry.route?.name) {
-      addLine(`Route: ${order.route?.name || order.lorry.route?.name}`);
-    }
+    addLine(`Outlet: ${order.lorry.vehicleNumber} | Manager: ${order.lorry.driverName}`);
   }
 
   // 4. Customer Information
@@ -293,10 +290,10 @@ export function build80mmEscPosReceipt(order: Order, settings?: SystemSettings |
   // 9. Signatures Tear-off
   addBytes(COMMANDS.ALIGN_LEFT);
   addLine('');
-  addLine(padTwoColumns('Delivered By (Driver):', 'Received By (Shop):'));
+  addLine(padTwoColumns('Issued By:', 'Received By (Shop):'));
   addLine('');
   addLine(padTwoColumns('____________________', '____________________'));
-  addLine(padTwoColumns(order.lorry?.driverName || 'Driver Sign', 'Customer Stamp / Sign'));
+  addLine(padTwoColumns(order.lorry?.driverName || 'Signature', 'Customer Stamp / Sign'));
 
   // 10. Feed and Cut (Trimmed feed to avoid trailing blank paper)
   addLine('');
@@ -381,7 +378,7 @@ export function build80mmEscPosBillsSummary(
 
   addLine(dividerLine('='));
   addBytes(COMMANDS.BOLD_ON);
-  addLine('*** SALES REP BILLS SUMMARY ***');
+  addLine('*** OUTLET BILLS SUMMARY ***');
   addBytes(COMMANDS.BOLD_OFF);
   addLine(dividerLine('='));
 
@@ -392,12 +389,9 @@ export function build80mmEscPosBillsSummary(
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   addLine(padTwoColumns(`Date: ${dateStr} ${timeStr}`, `Bills: ${data.bills.length}`));
-  addLine(padTwoColumns(`Rep: ${data.repName || 'Sales Rep'}`, `Van: ${data.vehicleNumber || 'Route Lorry'}`));
-  if (data.routeName) {
-    addLine(`Route: ${data.routeName}`);
-  }
+  addLine(padTwoColumns(`Cashier: ${data.repName || 'Cashier'}`, `Outlet: ${data.vehicleNumber || 'Outlet'}`));
   if (data.driverName) {
-    addLine(`Driver: ${data.driverName}`);
+    addLine(`Manager: ${data.driverName}`);
   }
   if (data.filterLabel && data.filterLabel !== 'ALL') {
     addLine(`Filtered By: ${data.filterLabel} BILLS ONLY`);
@@ -493,16 +487,16 @@ export function build80mmEscPosBillsSummary(
   // 7. Signatures
   addLine('');
   addBytes(COMMANDS.ALIGN_LEFT);
-  addLine(padTwoColumns('Rep Signature:', 'Supervisor / Cashier:'));
+  addLine(padTwoColumns('Cashier Signature:', 'Supervisor / Cashier:'));
   addLine('');
   addLine(padTwoColumns('____________________', '____________________'));
-  addLine(padTwoColumns(data.repName || 'Sales Rep', 'Store / Cash Office'));
+  addLine(padTwoColumns(data.repName || 'Cashier', 'Store / Cash Office'));
   addLine('');
 
   // 8. Footer Notice
   addBytes(COMMANDS.ALIGN_CENTER);
-  addLine('*** END OF ROUTE SUMMARY ***');
-  addLine('Generated from Sales Rep Billing App');
+  addLine('*** END OF SUMMARY ***');
+  addLine('Generated from the Outlet Billing App');
   addLine(dividerLine('.'));
 
   // 9. Feed and Cut
@@ -706,8 +700,7 @@ export function build80mmEscPosCollectionsSummary(
   const now = new Date();
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   addLine(padTwoColumns(`Date: ${now.toLocaleDateString()} ${timeStr}`, `Receipts: ${data.payments.length}`));
-  addLine(padTwoColumns(`Rep: ${data.repName || 'Sales Rep'}`, `Van: ${data.vehicleNumber || 'Route Lorry'}`));
-  if (data.routeName) addLine(`Route: ${data.routeName}`);
+  addLine(padTwoColumns(`Cashier: ${data.repName || 'Cashier'}`, `Outlet: ${data.vehicleNumber || 'Outlet'}`));
   addLine(dividerLine('-'));
 
   addBytes(COMMANDS.BOLD_ON);
@@ -740,10 +733,10 @@ export function build80mmEscPosCollectionsSummary(
   addLine(dividerLine('-'));
 
   addLine('');
-  addLine(padTwoColumns('Rep Signature:', 'Supervisor / Cashier:'));
+  addLine(padTwoColumns('Cashier Signature:', 'Supervisor / Cashier:'));
   addLine('');
   addLine(padTwoColumns('____________________', '____________________'));
-  addLine(padTwoColumns(data.repName || 'Sales Rep', 'Store / Cash Office'));
+  addLine(padTwoColumns(data.repName || 'Cashier', 'Store / Cash Office'));
   addLine('');
 
   addBytes(COMMANDS.ALIGN_CENTER);
@@ -807,8 +800,8 @@ export function build80mmEscPosLorryLoading(
 
   addLine(dividerLine('='));
   addBytes(COMMANDS.BOLD_ON);
-  addLine('*** MORNING LORRY LOAD SHEET ***');
-  addLine('GATE PASS & DISPATCH NOTE');
+  addLine('*** OUTLET STOCK SHEET ***');
+  addLine('GATE PASS & STOCK NOTE');
   addBytes(COMMANDS.BOLD_OFF);
   addLine(dividerLine('='));
 
@@ -820,10 +813,7 @@ export function build80mmEscPosLorryLoading(
 
   addLine(padTwoColumns(`Gate Pass: ${loading.loadingNumber}`, `Status: ${loading.status}`));
   addLine(padTwoColumns(`Date: ${dateStr}`, `Time: ${timeStr}`));
-  addLine(padTwoColumns(`Lorry: ${loading.lorry?.vehicleNumber || 'Lorry'}`, `Driver: ${(loading.lorry?.driverName || 'Driver').slice(0, 16)}`));
-  if (loading.lorry?.route?.name) {
-    addLine(`Route: ${loading.lorry.route.name}`);
-  }
+  addLine(padTwoColumns(`Outlet: ${loading.lorry?.vehicleNumber || 'Outlet'}`, `Manager: ${(loading.lorry?.driverName || 'Manager').slice(0, 16)}`));
   addLine(dividerLine('-'));
 
   // 4. Items Table
@@ -881,15 +871,15 @@ export function build80mmEscPosLorryLoading(
   // 6. Signatures Handover
   addLine('');
   addBytes(COMMANDS.ALIGN_LEFT);
-  addLine(padTwoColumns('Dispatched (Warehouse):', 'Received (Driver/Rep):'));
+  addLine(padTwoColumns('Sent (Warehouse):', 'Received (Outlet):'));
   addLine('');
   addLine(padTwoColumns('____________________', '____________________'));
-  addLine(padTwoColumns('Warehouse Keeper', loading.lorry?.driverName || 'Driver / Rep'));
+  addLine(padTwoColumns('Warehouse Keeper', loading.lorry?.driverName || 'Outlet Manager'));
   addLine('');
 
   // 7. Footer
   addBytes(COMMANDS.ALIGN_CENTER);
-  addLine('*** VERIFIED FOR MORNING ROUTE ***');
+  addLine('*** CHECKED AND SENT TO OUTLET ***');
   addLine('New Ransiri House of Bakers');
   addLine(dividerLine('.'));
 

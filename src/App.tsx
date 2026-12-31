@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Menu,
   LayoutDashboard,
-  Truck,
+  Store,
   Receipt,
   RotateCcw
 } from 'lucide-react';
@@ -23,7 +23,6 @@ import { Settings } from './pages/Settings';
 import { Cheques } from './pages/Cheques';
 import { Manufacturing } from './pages/Manufacturing';
 import { HrPayroll } from './pages/HrPayroll';
-import { LiveMap } from './pages/LiveMap';
 import { Login } from './pages/Login';
 import { RepMobilePortal } from './pages/RepMobilePortal';
 import { InvoiceModal } from './components/InvoiceModal';
@@ -31,7 +30,6 @@ import { BillEditModal } from './components/BillEditModal';
 import { AssistantChat } from './components/AssistantChat';
 import { CurrencyProvider, useCurrency, CURRENCIES } from './context/CurrencyContext';
 import { Order, User } from './types';
-import { stopRepBackgroundTracking } from './services/backgroundLocation';
 import { OrderService } from './services/api';
 import ransiriLogo from './assets/new-ransiri-logo.png';
 import { useIdleLogout, isSessionExpired, markActivity, clearActivity } from './hooks/useIdleLogout';
@@ -103,7 +101,6 @@ export const AppContent: React.FC = () => {
   const { currency } = useCurrency();
 
   const handleLogout = () => {
-    stopRepBackgroundTracking();
     localStorage.removeItem('distributor_auth_user');
     clearActivity();
     setCurrentUser(null);
@@ -114,8 +111,8 @@ export const AppContent: React.FC = () => {
     setCurrentUser(user);
   };
 
-  // Auto log out admins after 30 minutes without any interaction (reps stay logged in
-  // so their live location tracking keeps running while driving)
+  // Auto log out admins after 30 minutes without any interaction (outlet cashiers stay logged in
+  // so the till is always ready)
   const { secondsLeft: idleSecondsLeft, stayActive } = useIdleLogout(!!currentUser && currentUser.role !== 'REP', handleLogout);
   const idleWarning = idleSecondsLeft !== null ? (
     <div className="fixed inset-x-0 bottom-4 z-[9999] flex justify-center px-4 pointer-events-none">
@@ -137,14 +134,14 @@ export const AppContent: React.FC = () => {
     return <Login onLoginSuccess={handleLoginSuccess} />;
   }
 
-  // 2. Route Sales Rep: Render dedicated Mobile Rep Portal (Separate from desktop)
+  // 2. Outlet cashier: render the dedicated billing screen (Separate from desktop)
   if (currentUser.role === 'REP') {
     return <RepMobilePortal user={currentUser} onLogout={handleLogout} />;
   }
 
   const bottomNavItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'lorry-loading', label: 'Load', icon: Truck },
+    { id: 'lorry-loading', label: 'Send', icon: Store },
     { id: 'bill-entry', label: 'Bills', icon: Receipt },
     { id: 'lorry-settlement', label: 'Settle', icon: RotateCcw },
     { id: 'menu', label: 'Menu', icon: Menu }
@@ -200,7 +197,7 @@ export const AppContent: React.FC = () => {
             <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200/60 font-mono">
               {CURRENCIES[currency]?.symbol || 'Rs.'}
             </span>
-            <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" title="Fleet Active" />
+            <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" title="System Active" />
           </div>
         </header>
 
@@ -297,10 +294,6 @@ export const AppContent: React.FC = () => {
 
           <div className={currentTab === 'settings' ? '' : 'hidden'}>
             <Settings isActive={currentTab === 'settings'} />
-          </div>
-
-          <div className={currentTab === 'live-map' ? '' : 'hidden'}>
-            <LiveMap isActive={currentTab === 'live-map'} />
           </div>
         </div>
 

@@ -152,7 +152,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({ payroll, onClose }) 
                 )}
                 {payroll.salesCommission > 0 && (
                   <div className="flex justify-between">
-                    <span>Route Commission</span>
+                    <span>Sales Commission</span>
                     <span>{formatMoney(payroll.salesCommission)}</span>
                   </div>
                 )}
@@ -235,7 +235,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({ payroll, onClose }) 
                   <h1 className="text-xl font-bold tracking-tight text-slate-900">
                     {settings?.companyName || 'New Ransiri House of Bakers'}
                   </h1>
-                  <p className="text-xs text-slate-500">{settings?.address || 'Distribution Center'}</p>
+                  <p className="text-xs text-slate-500">{settings?.address || 'Head Office'}</p>
                   <p className="text-xs text-slate-500">Tel: {settings?.phone || '077 123 4567'}</p>
                 </div>
                 <div className="text-right">
@@ -334,7 +334,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({ payroll, onClose }) 
                     )}
                     {payroll.salesCommission > 0 && (
                       <div className="flex justify-between text-xs">
-                        <span className="text-slate-600">Route Sales Commission</span>
+                        <span className="text-slate-600">Sales Commission</span>
                         <span className="font-mono font-medium text-blue-600">{formatMoney(payroll.salesCommission)}</span>
                       </div>
                     )}

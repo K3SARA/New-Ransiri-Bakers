@@ -75,9 +75,8 @@ export const CollectionsSummaryModal: React.FC<CollectionsSummaryModalProps> = (
     try {
       const result = await printCollectionsSummaryToBluetooth(
         {
-          repName: user?.fullName || 'Sales Rep',
-          vehicleNumber: lorry?.vehicleNumber || 'Route Lorry',
-          routeName,
+          repName: user?.fullName || 'Cashier',
+          vehicleNumber: lorry?.vehicleNumber || 'Outlet',
           payments: list,
           totals
         },
@@ -122,7 +121,7 @@ export const CollectionsSummaryModal: React.FC<CollectionsSummaryModalProps> = (
             <div>
               <h3 className="font-bold text-slate-900 text-xs sm:text-sm">Collections Summary Slip</h3>
               <p className="text-[10px] text-slate-400">
-                {lorry?.vehicleNumber || 'Route Lorry'} • {list.length} Receipts
+                {lorry?.vehicleNumber || 'Outlet'} • {list.length} Receipts
               </p>
             </div>
           </div>
@@ -196,10 +195,9 @@ export const CollectionsSummaryModal: React.FC<CollectionsSummaryModalProps> = (
                 <span>Time: {timeStr}</span>
               </div>
               <div className="flex justify-between font-bold">
-                <span>Rep: {user?.fullName || 'Sales Rep'}</span>
-                <span>Van: {lorry?.vehicleNumber || 'Route Lorry'}</span>
+                <span>Cashier: {user?.fullName || 'Cashier'}</span>
+                <span>Outlet: {lorry?.vehicleNumber || 'Outlet'}</span>
               </div>
-              {routeName && <div>Route: {routeName}</div>}
             </div>
 
             <div className="border-t border-black border-dashed my-2" />
@@ -265,8 +263,8 @@ export const CollectionsSummaryModal: React.FC<CollectionsSummaryModalProps> = (
               <div className="flex justify-between text-center pt-4">
                 <div className="w-[45%]">
                   <div className="border-b border-black border-dashed mb-1" />
-                  <span className="font-bold block">Sales Rep Sign</span>
-                  <span className="text-[8.5px] text-slate-500">{user?.fullName || 'Sales Rep'}</span>
+                  <span className="font-bold block">Cashier Sign</span>
+                  <span className="text-[8.5px] text-slate-500">{user?.fullName || 'Cashier'}</span>
                 </div>
                 <div className="w-[45%]">
                   <div className="border-b border-black border-dashed mb-1" />

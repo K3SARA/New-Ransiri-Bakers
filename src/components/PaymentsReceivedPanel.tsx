@@ -129,7 +129,7 @@ export const PaymentsReceivedPanel = forwardRef<PaymentsReceivedPanelHandle, Pay
             title: `Payments (${filtered.length})`,
             columns: [
               { label: '#' }, { label: 'Date' }, { label: 'Receipt / Bill' }, { label: 'Type' }, { label: 'Customer' },
-              { label: 'Route' }, { label: 'Method' }, { label: 'Collected By' }, { label: 'Applied To' }, { label: 'Amount', align: 'right' }
+              { label: 'Method' }, { label: 'Collected By' }, { label: 'Applied To' }, { label: 'Amount', align: 'right' }
             ],
             rows: filtered.map((e, i) => [
               String(i + 1),
@@ -137,13 +137,12 @@ export const PaymentsReceivedPanel = forwardRef<PaymentsReceivedPanelHandle, Pay
               e.reference,
               e.kind === 'BILL' ? 'At billing' : 'Collection',
               `${e.customerName}${e.customerCode ? ` (${e.customerCode})` : ''}`,
-              e.routeName || '-',
               methodCell(e),
               `${e.collectedBy || '-'}${e.vehicleNumber ? ` / ${e.vehicleNumber}` : ''}`,
               e.kind === 'BILL' ? '-' : e.appliedTo.join(', ') || 'On account',
               isBounced(e) ? `(${m(e.amount)})` : m(e.amount)
             ]),
-            footer: ['', '', '', '', 'Total received', '', '', '', '', m(totals.total)],
+            footer: ['', '', '', '', 'Total received', '', '', '', m(totals.total)],
             note: totals.bouncedCount > 0 ? 'Bounced cheques are shown in brackets and are not included in the total.' : undefined,
             emptyText: 'No payments received in this period.'
           },
@@ -163,11 +162,11 @@ export const PaymentsReceivedPanel = forwardRef<PaymentsReceivedPanelHandle, Pay
     const exportCsv = () => {
       const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const lines = [
-        ['Date', 'Receipt / Bill', 'Type', 'Customer Code', 'Customer', 'Route', 'Method', 'Cheque #', 'Bank', 'Cheque Status', 'Collected By', 'Lorry', 'Applied To', 'Amount'].join(','),
+        ['Date', 'Receipt / Bill', 'Type', 'Customer Code', 'Customer', 'Method', 'Cheque #', 'Bank', 'Cheque Status', 'Collected By', 'Outlet', 'Applied To', 'Amount'].join(','),
         ...filtered.map((e) =>
           [
             new Date(e.date).toLocaleString(), e.reference, e.kind === 'BILL' ? 'At billing' : 'Collection', e.customerCode, e.customerName,
-            e.routeName, methodLabel(e.method), e.chequeNumber, e.bankName, e.chequeStatus ? chequeStatusLabel(e.chequeStatus) : '',
+            methodLabel(e.method), e.chequeNumber, e.bankName, e.chequeStatus ? chequeStatusLabel(e.chequeStatus) : '',
             e.collectedBy, e.vehicleNumber, e.appliedTo.join(' '), e.amount
           ].map(esc).join(',')
         )
@@ -216,7 +215,7 @@ export const PaymentsReceivedPanel = forwardRef<PaymentsReceivedPanelHandle, Pay
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search customer, receipt, bill, cheque # or route…"
+              placeholder="Search customer, receipt, bill, cheque #…"
               className="w-full pl-8 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
@@ -251,7 +250,6 @@ export const PaymentsReceivedPanel = forwardRef<PaymentsReceivedPanelHandle, Pay
                 <th className="text-left font-bold py-2.5 px-3">Date</th>
                 <th className="text-left font-bold py-2.5 px-3">Receipt / Bill</th>
                 <th className="text-left font-bold py-2.5 px-3">Customer</th>
-                <th className="text-left font-bold py-2.5 px-3">Route</th>
                 <th className="text-left font-bold py-2.5 px-3">Method</th>
                 <th className="text-left font-bold py-2.5 px-3">Collected By</th>
                 <th className="text-left font-bold py-2.5 px-3">Applied To</th>
@@ -260,7 +258,7 @@ export const PaymentsReceivedPanel = forwardRef<PaymentsReceivedPanelHandle, Pay
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={8} className="py-8 text-center text-slate-400">No payments received in this period.</td></tr>
+                <tr><td colSpan={7} className="py-8 text-center text-slate-400">No payments received in this period.</td></tr>
               ) : (
                 filtered.map((e) => {
                   const bounced = isBounced(e);
@@ -277,7 +275,6 @@ export const PaymentsReceivedPanel = forwardRef<PaymentsReceivedPanelHandle, Pay
                         {e.customerName}
                         {e.customerCode && <span className="text-slate-400 font-normal"> ({e.customerCode})</span>}
                       </td>
-                      <td className="py-2 px-3 text-slate-600">{e.routeName || '-'}</td>
                       <td className="py-2 px-3 whitespace-nowrap">
                         <span className={`font-semibold ${e.method === 'CASH' ? 'text-emerald-700' : e.method === 'CHEQUE' ? 'text-blue-700' : 'text-violet-700'}`}>
                           {methodLabel(e.method)}

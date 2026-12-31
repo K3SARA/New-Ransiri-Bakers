@@ -62,7 +62,7 @@ export const RepCreditReturnsPanel: React.FC<RepCreditReturnsPanelProps> = ({
       jobName: `Credited Customers - ${detail.rep.fullName} - ${periodLabel}`,
       orientation: 'portrait',
       summary: [
-        { label: 'Sales Rep', value: detail.rep.fullName },
+        { label: 'Cashier', value: detail.rep.fullName },
         { label: 'Customers', value: customerSummary.length },
         { label: 'Credit Bills', value: t.bills },
         { label: 'Billed', value: m(t.billed) },
@@ -102,7 +102,7 @@ export const RepCreditReturnsPanel: React.FC<RepCreditReturnsPanelProps> = ({
       jobName: `Credit Items - ${detail.rep.fullName} - ${periodLabel}`,
       orientation: 'portrait',
       summary: [
-        { label: 'Sales Rep', value: detail.rep.fullName },
+        { label: 'Cashier', value: detail.rep.fullName },
         { label: 'Credit Bills', value: t.bills },
         { label: 'Billed', value: m(t.billed) },
         { label: 'Paid', value: m(t.paid) },
@@ -134,10 +134,10 @@ export const RepCreditReturnsPanel: React.FC<RepCreditReturnsPanelProps> = ({
         <div>
           <span className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
             <UserRound className="w-3.5 h-3.5 text-blue-600" />
-            Rep Credit Items &amp; Returns
+            Cashier Credit Items &amp; Returns
           </span>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Items sold on credit and return items deducted from the selected rep • {periodLabel}
+            Items sold on credit and return items deducted from the selected cashier • {periodLabel}
           </p>
         </div>
         <select
@@ -145,7 +145,7 @@ export const RepCreditReturnsPanel: React.FC<RepCreditReturnsPanelProps> = ({
           onChange={(e) => onSelectRep(e.target.value)}
           className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-[200px] cursor-pointer"
         >
-          <option value="">Select a rep…</option>
+          <option value="">Select a cashier…</option>
           {reps.map((r) => (
             <option key={r.id} value={r.id}>{r.fullName}</option>
           ))}
@@ -154,12 +154,12 @@ export const RepCreditReturnsPanel: React.FC<RepCreditReturnsPanelProps> = ({
 
       {!selectedRepId ? (
         <div className="py-8 text-center text-xs text-slate-400 font-semibold">
-          Select a rep to see their credit bills and the returns deducted from them.
+          Select a cashier to see their credit bills and the returns deducted from them.
         </div>
       ) : loading && !showDetail ? (
         <div className="py-8 text-center text-xs text-slate-400 font-semibold">Loading…</div>
       ) : !showDetail ? (
-        <div className="py-8 text-center text-xs text-rose-500 font-semibold">Could not load this rep's details.</div>
+        <div className="py-8 text-center text-xs text-rose-500 font-semibold">Could not load this cashier's details.</div>
       ) : (
         <div className="p-4 sm:p-5 space-y-6">
           {/* Totals */}
@@ -337,10 +337,10 @@ export const RepCreditReturnsPanel: React.FC<RepCreditReturnsPanelProps> = ({
           <section>
             <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5 mb-2.5">
               <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-              Return Items Deducted from This Rep ({detail!.returnItems.length})
+              Return Items Deducted from This Cashier ({detail!.returnItems.length})
             </h4>
             {detail!.returnItems.length === 0 ? (
-              <p className="text-xs text-slate-400 font-medium py-3">No returns deducted from this rep in this period.</p>
+              <p className="text-xs text-slate-400 font-medium py-3">No returns deducted from this cashier in this period.</p>
             ) : (
               <div className="overflow-x-auto border border-slate-200 rounded-xl">
                 <table className="w-full text-xs min-w-[760px]">

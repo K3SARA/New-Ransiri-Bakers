@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Truck,
+  Store,
   Building2,
   FileText,
   Save,
@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Edit2,
   Plus,
-  Compass,
+  MapPin,
   X,
   Database,
   Download,
@@ -19,11 +19,10 @@ import {
   Cloud,
   Trash2,
   Users,
-  Target,
   UserPlus
 } from 'lucide-react';
-import { LorryService, RouteService, SettingsService, BackupService, AuthService } from '../services/api';
-import { Lorry, Route, SystemSettings, User } from '../types';
+import { LorryService, SettingsService, BackupService, AuthService } from '../services/api';
+import { Lorry, SystemSettings, User } from '../types';
 import { useCurrency, CURRENCIES, CurrencyCode } from '../context/CurrencyContext';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { ReceiptPrintSettingsSection } from '../components/ReceiptPrintSettingsPanel';
@@ -35,10 +34,9 @@ interface SettingsProps {
 export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
   const { currency, setCurrency } = useCurrency();
   const [lorries, setLorries] = useState<Lorry[]>([]);
-  const [routes, setRoutes] = useState<Route[]>([]);
   const [settings, setSettings] = useState<SystemSettings>({
     companyName: 'New Ransiri House of Bakers',
-    tagline: 'Fast Reliable Delivery',
+    tagline: 'Freshly Baked Every Day',
     phone: '0717874286 / 0717914437',
     email: 'distribution@example.com',
     address: 'Andiramada, Hiriwadunna',
@@ -67,21 +65,11 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
     vehicleNumber: '',
     driverName: '',
     driverPhone: '',
-    routeId: '',
+    address: '',
     status: 'ACTIVE' as 'ACTIVE' | 'MAINTENANCE'
   });
   const [savingLorry, setSavingLorry] = useState(false);
   const [lorryError, setLorryError] = useState<string | null>(null);
-
-  // Add Route Modal State
-  const [showAddRouteModal, setShowAddRouteModal] = useState(false);
-  const [routeForm, setRouteForm] = useState({
-    code: '',
-    name: '',
-    description: ''
-  });
-  const [savingRoute, setSavingRoute] = useState(false);
-  const [routeError, setRouteError] = useState<string | null>(null);
 
   // Sales Rep Management State
   const [users, setUsers] = useState<User[]>([]);
@@ -95,9 +83,6 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
     phone: '',
     lorryId: '',
     status: 'ACTIVE' as 'ACTIVE' | 'INACTIVE',
-    monthlyTarget: 500000,
-    dailyTarget: 20000,
-    targetNewClients: 5
   });
   const [savingRep, setSavingRep] = useState(false);
   const [repError, setRepError] = useState<string | null>(null);
@@ -111,10 +96,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
       password: '',
       phone: '',
       lorryId: lorries[0]?.id || '',
-      status: 'ACTIVE',
-      monthlyTarget: 500000,
-      dailyTarget: 20000,
-      targetNewClients: 5
+      status: 'ACTIVE'
     });
     setShowPassword(false);
     setRepError(null);
@@ -129,10 +111,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
       password: '',
       phone: rep.phone || '',
       lorryId: rep.lorryId || '',
-      status: rep.status,
-      monthlyTarget: rep.monthlyTarget || 0,
-      dailyTarget: rep.dailyTarget || 0,
-      targetNewClients: rep.targetNewClients || 0
+      status: rep.status
     });
     setShowPassword(false);
     setRepError(null);
@@ -145,7 +124,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
       return;
     }
     if (isNewRep && !repForm.password.trim()) {
-      setRepError('Password is required for a new sales rep.');
+      setRepError('Password is required for a new cashier.');
       return;
     }
 
@@ -160,12 +139,9 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
           password: repForm.password.trim(),
           phone: repForm.phone.trim() || undefined,
           lorryId: repForm.lorryId || undefined,
-          role: 'REP',
-          monthlyTarget: Number(repForm.monthlyTarget) || 0,
-          dailyTarget: Number(repForm.dailyTarget) || 0,
-          targetNewClients: Number(repForm.targetNewClients) || 0
+          role: 'REP'
         });
-        setSaveSuccess(`Sales Rep "${repForm.fullName}" registered successfully!`);
+        setSaveSuccess(`Cashier "${repForm.fullName}" registered successfully!`);
       } else if (editingRep) {
         await AuthService.updateUser(editingRep.id, {
           fullName: repForm.fullName.trim(),
@@ -173,81 +149,36 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
           phone: repForm.phone.trim() || undefined,
           lorryId: repForm.lorryId || undefined,
           status: repForm.status,
-          monthlyTarget: Number(repForm.monthlyTarget) || 0,
-          dailyTarget: Number(repForm.dailyTarget) || 0,
-          targetNewClients: Number(repForm.targetNewClients) || 0,
           ...(repForm.password.trim() ? { password: repForm.password.trim() } : {})
         });
-        setSaveSuccess(`Sales Rep "${repForm.fullName}" updated successfully!`);
+        setSaveSuccess(`Cashier "${repForm.fullName}" updated successfully!`);
       }
 
       setTimeout(() => setSaveSuccess(null), 4000);
       setEditingRep(null);
       await loadData();
     } catch (err: any) {
-      setRepError(err.response?.data?.error || err.message || 'Failed to save sales rep');
+      setRepError(err.response?.data?.error || err.message || 'Failed to save cashier');
     } finally {
       setSavingRep(false);
     }
   };
 
   const handleDeleteRep = async (id: string, name: string) => {
-    if (!window.confirm(`Are you sure you want to delete or deactivate sales rep "${name}"?`)) {
+    if (!window.confirm(`Are you sure you want to delete or deactivate cashier "${name}"?`)) {
       return;
     }
 
     try {
       setLoading(true);
       await AuthService.deleteUser(id);
-      setSaveSuccess(`Sales rep "${name}" deleted/deactivated.`);
+      setSaveSuccess(`Cashier "${name}" deleted/deactivated.`);
       setTimeout(() => setSaveSuccess(null), 4000);
       await loadData();
     } catch (err: any) {
-      setSaveError(err.response?.data?.error || err.message || 'Failed to delete sales rep');
+      setSaveError(err.response?.data?.error || err.message || 'Failed to delete cashier');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleOpenAddRoute = () => {
-    const nextNum = routes.length + 1;
-    setRouteForm({
-      code: `R-${String(nextNum).padStart(2, '0')}`,
-      name: '',
-      description: ''
-    });
-    setRouteError(null);
-    setShowAddRouteModal(true);
-  };
-
-  const handleSaveRoute = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!routeForm.code.trim() || !routeForm.name.trim()) {
-      setRouteError('Route code and name are required.');
-      return;
-    }
-    try {
-      setSavingRoute(true);
-      setRouteError(null);
-      const created = await RouteService.create({
-        code: routeForm.code.trim().toUpperCase(),
-        name: routeForm.name.trim(),
-        description: routeForm.description.trim() || undefined
-      });
-
-      const updatedRoutes = [...routes.filter(r => r.id !== created.id), created];
-      setRoutes(updatedRoutes);
-
-      // Auto-assign newly created route in lorry form if active
-      setLorryForm(prev => ({ ...prev, routeId: created.id }));
-
-      setShowAddRouteModal(false);
-      setSaveSuccess(`Route "${created.name}" created and assigned!`);
-      setTimeout(() => setSaveSuccess(null), 4000);
-    } catch (err: any) {
-      setRouteError(err?.response?.data?.error || err.message || 'Failed to create route.');
-    } finally {
-      setSavingRoute(false);
     }
   };
 
@@ -296,7 +227,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
 
   const handleWipeDatabase = async () => {
     const confirmed = window.confirm(
-      '⚠️ WARNING: Are you sure you want to completely wipe all data?\n\nThis will permanently delete all products, customers, bills, payments, staff members, payroll, fleet, and expenses, leaving a clean business database with only your Administrator login.'
+      '⚠️ WARNING: Are you sure you want to completely wipe all data?\n\nThis will permanently delete all products, customers, bills, payments, staff members, payroll, outlets, and expenses, leaving a clean business database with only your Administrator login.'
     );
     if (!confirmed) return;
 
@@ -322,15 +253,13 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
     const isFirstLoad = !hasLoadedRef.current;
     try {
       if (isFirstLoad) setLoading(true);
-      const [lorryData, routeData, settingsData, userData] = await Promise.all([
+      const [lorryData, settingsData, userData] = await Promise.all([
         LorryService.getAll(),
-        RouteService.getAll(),
         SettingsService.get().catch(() => null),
         AuthService.getUsers().catch(() => [])
       ]);
 
       setLorries(lorryData);
-      setRoutes(routeData);
       setUsers(userData);
       if (settingsData && isFirstLoad) {
         setSettings(settingsData);
@@ -361,7 +290,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
       vehicleNumber: lorry.vehicleNumber,
       driverName: lorry.driverName,
       driverPhone: lorry.driverPhone || '',
-      routeId: lorry.routeId || '',
+      address: lorry.address || '',
       status: lorry.status || 'ACTIVE'
     });
     setLorryError(null);
@@ -379,7 +308,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
       vehicleNumber: '',
       driverName: '',
       driverPhone: '',
-      routeId: routes[0]?.id || '',
+      address: '',
       status: 'ACTIVE'
     });
     setLorryError(null);
@@ -388,7 +317,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
   const handleSaveLorry = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lorryForm.vehicleNumber.trim() || !lorryForm.driverName.trim()) {
-      setLorryError('Vehicle number and driver name are required.');
+      setLorryError('Outlet name and manager name are required.');
       return;
     }
 
@@ -401,7 +330,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
           vehicleNumber: lorryForm.vehicleNumber,
           driverName: lorryForm.driverName,
           driverPhone: lorryForm.driverPhone,
-          routeId: lorryForm.routeId || undefined,
+          address: lorryForm.address,
           status: lorryForm.status
         });
       } else if (editingLorry) {
@@ -409,17 +338,17 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
           vehicleNumber: lorryForm.vehicleNumber,
           driverName: lorryForm.driverName,
           driverPhone: lorryForm.driverPhone,
-          routeId: lorryForm.routeId || undefined,
+          address: lorryForm.address,
           status: lorryForm.status
         });
       }
 
-      setSaveSuccess(`Lorry ${lorryForm.vehicleNumber.toUpperCase()} successfully saved!`);
+      setSaveSuccess(`Outlet ${lorryForm.vehicleNumber.trim()} successfully saved!`);
       setTimeout(() => setSaveSuccess(null), 4000);
       setEditingLorry(null);
       await loadData();
     } catch (err: any) {
-      setLorryError(err.response?.data?.error || err.message || 'Failed to save lorry');
+      setLorryError(err.response?.data?.error || err.message || 'Failed to save outlet');
     } finally {
       setSavingLorry(false);
     }
@@ -459,10 +388,10 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-5">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1D1D1F]">
-            Settings & Fleet Configuration
+            Outlets & Settings
           </h1>
           <p className="text-slate-500 text-xs sm:text-sm mt-1">
-            Update lorry driver details, vehicle plate numbers, routes, company branding, and invoice terms.
+            Update outlets, cashier logins, company details and bill terms.
           </p>
         </div>
 
@@ -495,26 +424,20 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-              <Truck className="w-5 h-5 text-blue-600" />
-              Distribution Lorries & Drivers
+              <Store className="w-5 h-5 text-blue-600" />
+              Outlets
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Configure driver names, vehicle registration plate numbers, phone numbers, and default routes.
+              Set each outlet’s name, manager, phone number and address.
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             <button
-              onClick={handleOpenAddRoute}
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold rounded-2xl shadow-2xs transition"
-            >
-              <Plus className="w-4 h-4 text-blue-600" /> Add Route
-            </button>
-            <button
               onClick={handleOpenNewLorry}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold rounded-2xl shadow-sm transition"
             >
-              <Plus className="w-4 h-4" /> Add Lorry
+              <Plus className="w-4 h-4" /> Add Outlet
             </button>
           </div>
         </div>
@@ -533,11 +456,11 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                       #{idx + 1}
                     </div>
                     <div>
-                      <span className="font-mono text-sm font-bold uppercase tracking-wider text-slate-900 block">
+                      <span className="text-sm font-bold text-slate-900 block">
                         {lorry.vehicleNumber}
                       </span>
                       <span className="text-xs font-semibold text-slate-400">
-                        Fleet Vehicle
+                        Outlet
                       </span>
                     </div>
                   </div>
@@ -556,7 +479,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                 <div className="p-3.5 bg-slate-50/80 rounded-2xl space-y-2 border border-slate-100 text-xs">
                   <div>
                     <span className="text-slate-400 font-bold uppercase tracking-wider block text-[11px]">
-                      Assigned Driver
+                      Manager
                     </span>
                     <span className="text-sm font-bold text-slate-900 block">
                       {lorry.driverName}
@@ -570,11 +493,11 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
 
                   <div className="pt-2 border-t border-slate-200/60">
                     <span className="text-slate-400 font-bold uppercase tracking-wider block text-[11px]">
-                      Delivery Route
+                      Address
                     </span>
-                    <span className="font-semibold text-blue-700 flex items-center gap-1 mt-0.5">
-                      <Compass className="w-3.5 h-3.5 text-blue-500" />
-                      {lorry.route ? lorry.route.name : 'No Route Assigned'}
+                    <span className={`font-semibold flex items-start gap-1 mt-0.5 ${lorry.address ? 'text-slate-700' : 'text-slate-400'}`}>
+                      <MapPin className="w-3.5 h-3.5 text-blue-500 shrink-0 mt-0.5" />
+                      {lorry.address || 'Not added yet'}
                     </span>
                   </div>
                 </div>
@@ -584,23 +507,23 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                 onClick={() => handleOpenEditLorry(lorry)}
                 className="w-full py-2.5 px-3 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 font-bold text-xs sm:text-sm rounded-xl transition flex items-center justify-center gap-1.5"
               >
-                <Edit2 className="w-3.5 h-3.5" /> Edit Lorry & Driver
+                <Edit2 className="w-3.5 h-3.5" /> Edit Outlet
               </button>
             </div>
           ))}
         </div>
       </div>
 
-      {/* SECTION 2: ROUTE SALES REPS & TARGET MANAGEMENT */}
+      {/* SECTION 2: OUTLET CASHIERS */}
       <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
               <Users className="w-5 h-5 text-indigo-600" />
-              Route Sales Representatives & Monthly Targets
+              Outlet Cashiers
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Create and manage mobile route rep logins, assigned distribution lorries, and sales revenue targets.
+              Create a login for each cashier and link it to an outlet.
             </p>
           </div>
 
@@ -608,7 +531,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
             onClick={handleOpenAddRep}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold rounded-2xl shadow-sm transition self-start sm:self-auto cursor-pointer"
           >
-            <UserPlus className="w-4 h-4" /> Add Sales Rep
+            <UserPlus className="w-4 h-4" /> Add Cashier
           </button>
         </div>
 
@@ -619,16 +542,16 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
               <Users className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-800 text-sm">No Sales Reps Registered Yet</h3>
+              <h3 className="font-bold text-slate-800 text-sm">No Cashiers Registered Yet</h3>
               <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
-                Add your field sales representatives to generate their mobile billing credentials and assign sales targets.
+                Add a cashier for each outlet. They log in on the outlet’s phone, tablet or computer to make bills.
               </p>
             </div>
             <button
               onClick={handleOpenAddRep}
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-xl transition cursor-pointer"
             >
-              <UserPlus className="w-4 h-4" /> Add First Sales Rep
+              <UserPlus className="w-4 h-4" /> Add First Cashier
             </button>
           </div>
         ) : (
@@ -636,9 +559,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
             {users
               .filter(u => u.role === 'REP')
               .map(rep => {
-                const monthlyTarget = rep.monthlyTarget || 0;
                 const actualSales = rep.actualSalesThisMonth || 0;
-                const progressPct = monthlyTarget > 0 ? Math.min(100, Math.round((actualSales / monthlyTarget) * 100)) : 0;
 
                 return (
                   <div
@@ -677,21 +598,12 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                       <div className="p-3 bg-slate-50/80 rounded-2xl space-y-1.5 border border-slate-100 text-xs">
                         <div className="flex items-center justify-between">
                           <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                            Assigned Lorry
+                            Assigned Outlet
                           </span>
                           <span className="font-mono font-bold text-slate-800">
                             {rep.lorry?.vehicleNumber || 'Unassigned'}
                           </span>
                         </div>
-
-                        {rep.lorry?.route && (
-                          <div className="flex items-center justify-between text-slate-600 text-[11px]">
-                            <span className="text-slate-400">Route:</span>
-                            <span className="font-semibold text-blue-700 truncate max-w-[150px]">
-                              {rep.lorry.route.name}
-                            </span>
-                          </div>
-                        )}
 
                         {rep.phone && (
                           <div className="flex items-center justify-between text-slate-500 text-[11px] pt-1 border-t border-slate-200/60">
@@ -701,47 +613,9 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                         )}
                       </div>
 
-                      {/* Target & Achievement Box */}
-                      <div className="p-3.5 bg-indigo-50/50 border border-indigo-100/80 rounded-2xl space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
-                            <Target className="w-3.5 h-3.5 text-indigo-600" />
-                            Monthly Target
-                          </span>
-                          <span className="text-xs font-mono font-bold text-indigo-900">
-                            {currency} {monthlyTarget.toLocaleString()}
-                          </span>
-                        </div>
-
-                        {/* Progress Bar */}
-                        <div className="space-y-1">
-                          <div className="w-full bg-slate-200/80 rounded-full h-2 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${
-                                progressPct >= 100
-                                  ? 'bg-emerald-500'
-                                  : progressPct >= 50
-                                  ? 'bg-indigo-600'
-                                  : 'bg-amber-500'
-                              }`}
-                              style={{ width: `${progressPct}%` }}
-                            />
-                          </div>
-                          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
-                            <span>
-                              Billed: <strong className="text-slate-800">{currency} {actualSales.toLocaleString()}</strong>
-                            </span>
-                            <span className={progressPct >= 100 ? 'text-emerald-700 font-bold' : 'text-indigo-700 font-bold'}>
-                              {progressPct}% reached
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Additional Target Metrics */}
-                        <div className="pt-2 border-t border-indigo-100/60 flex items-center justify-between text-[11px] text-slate-500 font-mono">
-                          <span>Daily: <strong>{currency} {(rep.dailyTarget || 0).toLocaleString()}</strong></span>
-                          <span>New Shops: <strong>{rep.targetNewClients || 0}/mo</strong></span>
-                        </div>
+                      <div className="flex items-center justify-between px-1 text-xs">
+                        <span className="text-slate-500 font-medium">Sales this month</span>
+                        <span className="font-mono font-bold text-slate-900">{currency} {actualSales.toLocaleString()}</span>
                       </div>
                     </div>
 
@@ -751,11 +625,11 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                         onClick={() => handleOpenEditRep(rep)}
                         className="flex-1 py-2 px-3 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <Edit2 className="w-3.5 h-3.5" /> Edit & Targets
+                        <Edit2 className="w-3.5 h-3.5" /> Edit Cashier
                       </button>
                       <button
                         onClick={() => handleDeleteRep(rep.id, rep.fullName)}
-                        title="Delete or deactivate rep"
+                        title="Delete or deactivate cashier"
                         className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -775,10 +649,10 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
             <div>
               <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <Building2 className="w-5 h-5 text-indigo-600" />
-                Distributor Company & Warehouse Info
+                Company & Factory Info
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Branding information shown on driver invoices, delivery bills, and system audit reports.
+                Branding information shown on bills, receipts, and system audit reports.
               </p>
             </div>
           </div>
@@ -786,7 +660,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
             <div>
               <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                Distributor Company Name *
+                Company Name *
               </label>
               <input
                 type="text"
@@ -805,7 +679,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                 type="text"
                 value={settings.tagline}
                 onChange={(e) => setSettings({ ...settings, tagline: e.target.value })}
-                placeholder="e.g. Authorized FMCG Distribution"
+                placeholder="e.g. Fresh Bakery Products"
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
@@ -993,7 +867,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                 <h3 className="font-bold text-sm text-slate-900">1. Download Cloud Backup</h3>
               </div>
               <p className="text-xs text-slate-500">
-                Exports all database records (Products, Customers, Bills, Lorry Loadings, Payments, Users, Expenses) into a portable JSON backup file.
+                Exports all database records (Products, Customers, Bills, Outlet Loadings, Payments, Users, Expenses) into a portable JSON backup file.
               </p>
             </div>
 
@@ -1063,7 +937,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
               Offline Embedded SQLite Engine Active
             </span>
             <span>
-              All driver bills, inventory levels, and loading records remain stored locally on disk.
+              All bills, inventory levels, and loading records remain stored locally on disk.
             </span>
           </div>
         </div>
@@ -1081,13 +955,13 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <Truck className="w-5 h-5" />
+                  <Store className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-900 text-base">
-                    {isNewLorry ? 'Add New Lorry' : `Edit Lorry ${editingLorry.vehicleNumber}`}
+                    {isNewLorry ? 'Add New Outlet' : `Edit Outlet ${editingLorry.vehicleNumber}`}
                   </h3>
-                  <p className="text-xs text-slate-400">Update plate number, driver, and assigned route</p>
+                  <p className="text-xs text-slate-400">Update the outlet’s name, manager, phone and address</p>
                 </div>
               </div>
 
@@ -1108,21 +982,21 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
 
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                  Lorry Vehicle Plate Number *
+                  Outlet Name *
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. WP-DA-1024 or LY-3921"
+                  placeholder="e.g. Kandy Outlet"
                   value={lorryForm.vehicleNumber}
                   onChange={(e) => setLorryForm({ ...lorryForm, vehicleNumber: e.target.value })}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 uppercase"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                  Assigned Driver Name *
+                  Manager Name *
                 </label>
                 <input
                   type="text"
@@ -1136,7 +1010,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
 
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                  Driver Contact Phone
+                  Outlet Phone
                 </label>
                 <input
                   type="text"
@@ -1148,43 +1022,16 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                    Assigned Route
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleOpenAddRoute}
-                    className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 transition hover:underline"
-                    title="Create New Delivery Route"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    New Route
-                  </button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <select
-                    value={lorryForm.routeId}
-                    onChange={(e) => setLorryForm({ ...lorryForm, routeId: e.target.value })}
-                    className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">-- No Route Assigned --</option>
-                    {routes.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.code} - {r.name}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={handleOpenAddRoute}
-                    className="w-10 h-10 rounded-xl bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white border border-blue-200/80 flex items-center justify-center transition shadow-2xs shrink-0 group"
-                    title="Add New Delivery Route"
-                    aria-label="Add Route"
-                  >
-                    <Plus className="w-5 h-5 stroke-[2.2] group-hover:scale-110 transition-transform" />
-                  </button>
-                </div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
+                  Address
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. 12 Peradeniya Road, Kandy"
+                  value={lorryForm.address}
+                  onChange={(e) => setLorryForm({ ...lorryForm, address: e.target.value })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
               </div>
 
               <div>
@@ -1196,7 +1043,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                   onChange={(e) => setLorryForm({ ...lorryForm, status: e.target.value as any })}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  <option value="ACTIVE">ACTIVE (Ready for Loading & Dispatch)</option>
+                  <option value="ACTIVE">ACTIVE (Open for Stock & Sales)</option>
                   <option value="MAINTENANCE">MAINTENANCE (Temporarily Unavailable)</option>
                 </select>
               </div>
@@ -1214,7 +1061,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                   disabled={savingLorry}
                   className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm transition disabled:opacity-50"
                 >
-                  {savingLorry ? 'Saving...' : 'Save Lorry Details'}
+                  {savingLorry ? 'Saving...' : 'Save Outlet'}
                 </button>
               </div>
             </form>
@@ -1222,100 +1069,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
         </div>
       )}
 
-      {/* ADD NEW ROUTE MODAL */}
-      {showAddRouteModal && (
-        <div className="fixed inset-0 z-60 bg-black/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden animate-scaleIn border border-slate-100">
-            <div className="px-6 py-4.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <Compass className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-900 text-base">Add Delivery Route</h3>
-                  <p className="text-xs text-slate-400">Create a new delivery territory for your fleet</p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowAddRouteModal(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveRoute} className="p-6 space-y-4">
-              {routeError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs font-semibold">
-                  {routeError}
-                </div>
-              )}
-
-              <div>
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                  Route Code *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. R-04 or R-COL-02"
-                  value={routeForm.code}
-                  onChange={(e) => setRouteForm({ ...routeForm, code: e.target.value })}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 uppercase"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                  Route Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Route 4 - Galle Southern Coastal"
-                  value={routeForm.name}
-                  onChange={(e) => setRouteForm({ ...routeForm, name: e.target.value })}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                  Territory / Locality Description
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="e.g. Retail supermarkets & grocery shops along Galle Road from Dehiwala to Panadura"
-                  value={routeForm.description}
-                  onChange={(e) => setRouteForm({ ...routeForm, description: e.target.value })}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setShowAddRouteModal(false)}
-                  className="px-4 py-2.5 text-slate-600 hover:text-slate-800 font-semibold text-xs rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingRoute}
-                  className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm transition disabled:opacity-50 inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-4 h-4" />
-                  {savingRoute ? 'Saving...' : 'Save & Assign Route'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-      {/* EDIT / CREATE SALES REP & TARGETS MODAL */}
+      {/* EDIT / CREATE CASHIER MODAL */}
       {editingRep && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-5 my-8">
@@ -1326,10 +1080,10 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-900 text-base">
-                    {isNewRep ? 'Register New Sales Rep' : 'Edit Sales Rep & Targets'}
+                    {isNewRep ? 'Register New Cashier' : 'Edit Cashier'}
                   </h3>
                   <p className="text-xs text-slate-400">
-                    Configure mobile login credentials, route lorry assignment, and sales targets.
+                    Set the cashier’s login and outlet.
                   </p>
                 </div>
               </div>
@@ -1388,7 +1142,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. rep1"
+                    placeholder="e.g. kandy1"
                     value={repForm.username}
                     onChange={(e) => setRepForm({ ...repForm, username: e.target.value.toLowerCase().trim() })}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -1412,17 +1166,17 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
-                    Assigned Delivery Lorry
+                    Assigned Outlet
                   </label>
                   <select
                     value={repForm.lorryId}
                     onChange={(e) => setRepForm({ ...repForm, lorryId: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="">-- No Lorry Assigned --</option>
+                    <option value="">-- No Outlet Assigned --</option>
                     {lorries.map((l) => (
                       <option key={l.id} value={l.id}>
-                        {l.vehicleNumber} ({l.driverName}) {l.route ? `— ${l.route.name}` : ''}
+                        {l.vehicleNumber} ({l.driverName})
                       </option>
                     ))}
                   </select>
@@ -1443,59 +1197,6 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                 </div>
               </div>
 
-              {/* Targets Subsection */}
-              <div className="pt-3 border-t border-slate-100 space-y-3">
-                <div className="flex items-center gap-2">
-                  <Target className="w-4 h-4 text-indigo-600" />
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    Performance Sales Targets (Admin Set)
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                      Monthly Target ({currency})
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="5000"
-                      value={repForm.monthlyTarget}
-                      onChange={(e) => setRepForm({ ...repForm, monthlyTarget: parseFloat(e.target.value) || 0 })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                      Daily Target ({currency})
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1000"
-                      value={repForm.dailyTarget}
-                      onChange={(e) => setRepForm({ ...repForm, dailyTarget: parseFloat(e.target.value) || 0 })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                      New Shops / Mo
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={repForm.targetNewClients}
-                      onChange={(e) => setRepForm({ ...repForm, targetNewClients: parseInt(e.target.value, 10) || 0 })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
-                </div>
-              </div>
-
               <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
@@ -1510,7 +1211,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                   className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm transition disabled:opacity-50 inline-flex items-center gap-1.5"
                 >
                   <Save className="w-4 h-4" />
-                  {savingRep ? 'Saving Rep...' : isNewRep ? 'Register Rep' : 'Update Rep & Targets'}
+                  {savingRep ? 'Saving Cashier...' : isNewRep ? 'Register Cashier' : 'Update Cashier'}
                 </button>
               </div>
             </form>

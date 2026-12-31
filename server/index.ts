@@ -122,6 +122,7 @@ async function ensureSchemaUpgrades() {
     ['Order', 'repId', 'TEXT', 'TEXT'],
     ['OrderReturn', 'attributedRepId', 'TEXT', 'TEXT'],
     ['Order', 'clientRef', 'TEXT', 'TEXT'],
+    ['Lorry', 'address', 'TEXT', 'TEXT'],
     ['LorryLoadingItem', 'carriedInQty', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0'],
     ['LorryLoadingItem', 'carriedInFreeQty', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0'],
     ['LorryLoadingItem', 'carriedOutQty', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0'],
@@ -208,7 +209,7 @@ const SETTINGS_FILE = path.join(__dirname, '../settings.json');
 
 const defaultSettings = {
   companyName: 'New Ransiri House of Bakers',
-  tagline: 'Fast Reliable Delivery',
+  tagline: 'Freshly Baked Every Day',
   phone: '0717874286 / 0717914437',
   email: 'distribution@example.com',
   address: 'Andiramada, Hiriwadunna',
@@ -317,7 +318,7 @@ async function syncFleetAndRepsToEmployees() {
             fullName: trimmedRepName,
             callingName,
             phone: repPhone || '077 000 0000',
-            designation: 'Sales Representative',
+            designation: 'Outlet Cashier',
             department: 'SALES_FLEET',
             employmentType: 'FULL_TIME',
             basicSalary: 45000,
@@ -360,7 +361,9 @@ async function syncFleetAndRepsToEmployees() {
       let emp = await prisma.employee.findFirst({
         where: {
           OR: [
+            // 'Driver' covers staff records created before outlets replaced lorries
             { lorryId: lorry.id, designation: { contains: 'Driver' } },
+            { lorryId: lorry.id, designation: 'Outlet Manager' },
             { fullName: trimmedDriverName }
           ]
         }
@@ -374,7 +377,7 @@ async function syncFleetAndRepsToEmployees() {
             fullName: trimmedDriverName,
             callingName,
             phone: driverPhone || '077 000 0000',
-            designation: 'Lorry Driver',
+            designation: 'Outlet Manager',
             department: 'SALES_FLEET',
             employmentType: 'FULL_TIME',
             basicSalary: 40000,
@@ -406,7 +409,7 @@ async function syncFleetAndRepsToEmployees() {
       }
     }
   } catch (err) {
-    console.error('[Sync Fleet & Reps Error]', err);
+    console.error('[Sync Outlet Staff Error]', err);
   }
 }
 
@@ -456,7 +459,7 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
           vehicleNumber: user.lorry.vehicleNumber,
           driverName: user.lorry.driverName,
           routeId: user.lorry.routeId,
-          routeName: user.lorry.route?.name || 'Assigned Route',
+          routeName: user.lorry.route?.name || '',
           routeCode: user.lorry.route?.code || ''
         } : null
       }
@@ -786,7 +789,7 @@ app.get('/api/reps/my-targets', async (req: Request, res: Response) => {
       monthlyPercentage,
       dailyRemaining,
       monthlyRemaining,
-      repName: targetUser?.fullName || 'Sales Rep',
+      repName: targetUser?.fullName || 'Cashier',
       lorryVehicle: targetUser?.lorry?.vehicleNumber || null,
       routeName: targetUser?.lorry?.route?.name || null
     });
@@ -1008,8 +1011,9 @@ app.post('/api/backup/import', async (req: Request, res: Response) => {
         data: {
           id: l.id,
           vehicleNumber: vehicleNum,
-          driverName: l.driverName || 'Driver',
+          driverName: l.driverName || 'Manager',
           driverPhone: l.driverPhone || null,
+          address: l.address || null,
           routeId,
           status: l.status || 'ACTIVE'
         }
@@ -2571,23 +2575,34 @@ app.get('/api/lorries/:id', async (req: Request, res: Response) => {
     });
     res.json(lorry);
   } catch (error: any) {
-    res.status(404).json({ error: 'Lorry not found' });
+    res.status(404).json({ error: 'Outlet not found' });
   }
 });
+
+// Two outlets must not differ only by letter case or spacing ("Kandy" / "kandy ")
+async function assertOutletNameFree(name: string, exceptId?: string) {
+  const key = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase();
+  const all = await prisma.lorry.findMany({ select: { id: true, vehicleNumber: true } });
+  if (all.some(l => l.id !== exceptId && key(l.vehicleNumber) === key(name))) {
+    throw new Error(`An outlet named "${name}" already exists.`);
+  }
+}
 
 // Create a new Lorry
 app.post('/api/lorries', async (req: Request, res: Response) => {
   try {
-    const { vehicleNumber, driverName, driverPhone, routeId, status } = req.body;
-    if (!vehicleNumber || !driverName) {
-      return res.status(400).json({ error: 'Vehicle number and Driver name are required.' });
+    const { vehicleNumber, driverName, driverPhone, address, routeId, status } = req.body;
+    if (!vehicleNumber?.trim() || !driverName?.trim()) {
+      return res.status(400).json({ error: 'Outlet name and manager name are required.' });
     }
+    await assertOutletNameFree(vehicleNumber.trim());
 
     const lorry = await prisma.lorry.create({
       data: {
-        vehicleNumber: vehicleNumber.trim().toUpperCase(),
+        vehicleNumber: vehicleNumber.trim(),
         driverName: driverName.trim(),
         driverPhone: driverPhone?.trim() || null,
+        address: address?.trim() || null,
         routeId: routeId || null,
         status: status || 'ACTIVE'
       },
@@ -2606,17 +2621,21 @@ app.post('/api/lorries', async (req: Request, res: Response) => {
 app.put('/api/lorries/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { vehicleNumber, driverName, driverPhone, routeId, status } = req.body;
+    const { vehicleNumber, driverName, driverPhone, address, routeId, status } = req.body;
 
     const data: any = {};
     if (vehicleNumber !== undefined && vehicleNumber.trim() !== '') {
-      data.vehicleNumber = vehicleNumber.trim().toUpperCase();
+      await assertOutletNameFree(vehicleNumber.trim(), id);
+      data.vehicleNumber = vehicleNumber.trim();
     }
     if (driverName !== undefined && driverName.trim() !== '') {
       data.driverName = driverName.trim();
     }
     if (driverPhone !== undefined) {
-      data.driverPhone = driverPhone.trim();
+      data.driverPhone = driverPhone?.trim() || null;
+    }
+    if (address !== undefined) {
+      data.address = address?.trim() || null;
     }
     if (routeId !== undefined) {
       data.routeId = routeId || null;
@@ -2653,7 +2672,7 @@ app.post('/api/lorries/:id/load', async (req: Request, res: Response) => {
   // items: [{ productId: string, quantity: number }]
 
   if (!Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({ error: 'At least one item is required for morning lorry loading.' });
+    return res.status(400).json({ error: 'At least one item is required for sending stock to an outlet.' });
   }
 
   try {
@@ -2712,7 +2731,7 @@ app.post('/api/lorries/:id/load', async (req: Request, res: Response) => {
             lorryId,
             routeId: lorry.routeId,
             status: 'LOADED',
-            notes: notes?.trim() || `Morning dispatch for route ${lorry.route?.name || 'Assigned Route'}`
+            notes: notes?.trim() || `Stock sent to ${lorry.vehicleNumber}`
           }
         });
       }
@@ -2739,13 +2758,13 @@ app.post('/api/lorries/:id/load', async (req: Request, res: Response) => {
         if (qty > 0) {
           await tx.stockMovement.create({
             data: { productId, type: 'LORRY_LOAD', quantity: -qty, isFreeIssue: false, referenceId: loadingNumber,
-              notes: `${what} into Lorry ${lorry.vehicleNumber} (${lorry.driverName})` }
+              notes: `${what} to ${lorry.vehicleNumber} (${lorry.driverName})` }
           });
         }
         if (freeQty > 0) {
           await tx.stockMovement.create({
             data: { productId, type: 'LORRY_LOAD', quantity: -freeQty, isFreeIssue: true, referenceId: loadingNumber,
-              notes: `Free issue stock ${what.toLowerCase()} into Lorry ${lorry.vehicleNumber} (${lorry.driverName})` }
+              notes: `Free issue stock ${what.toLowerCase()} to ${lorry.vehicleNumber} (${lorry.driverName})` }
           });
         }
 
@@ -2816,7 +2835,7 @@ app.post('/api/lorries/:id/unload', async (req: Request, res: Response) => {
         const settledLater = await tx.lorryLoading.findFirst({ where: { lorryId, status: 'SETTLED', date: { gt: open.date } }, select: { id: true } });
         if (settledLater) open = null;
       }
-      if (!open) throw new Error(`Lorry ${lorry.vehicleNumber} has no open gate pass to unload from.`);
+      if (!open) throw new Error(`Outlet ${lorry.vehicleNumber} has no open gate pass to unload from.`);
 
       const wanted = new Map<string, { qty: number; freeQty: number }>();
       for (const item of items) {
@@ -2841,7 +2860,7 @@ app.post('/api/lorries/:id/unload', async (req: Request, res: Response) => {
         const onLorry = await tx.lorryStock.findUnique({ where: { lorryId_productId: { lorryId, productId } } });
         const maxQty = roundQty(Math.max(0, Math.min(onLorry?.quantity || 0, line.loadedQty || 0)));
         const maxFree = roundQty(Math.max(0, Math.min(onLorry?.freeQuantity || 0, line.loadedFreeQty || 0)));
-        if (w.qty > maxQty + QTY_EPS) throw new Error(`Only ${maxQty} ${product.unit} of "${product.name}" can be unloaded (loaded on this gate pass and still on the lorry).`);
+        if (w.qty > maxQty + QTY_EPS) throw new Error(`Only ${maxQty} ${product.unit} of "${product.name}" can be unloaded (loaded on this gate pass and still at the outlet).`);
         if (w.freeQty > maxFree + QTY_EPS) throw new Error(`Only ${maxFree} free ${product.unit} of "${product.name}" can be unloaded.`);
 
         // Lorry -> warehouse
@@ -2857,7 +2876,7 @@ app.post('/api/lorries/:id/unload', async (req: Request, res: Response) => {
           if (q <= 0) continue;
           await tx.stockMovement.create({
             data: { productId, type: 'LORRY_RETURN', quantity: q, isFreeIssue: isFree, referenceId: open.loadingNumber,
-              notes: `${isFree ? 'Free issue stock unloaded' : 'Unloaded'} from Lorry ${lorry.vehicleNumber} (loading correction)${notes?.trim() ? `: ${notes.trim()}` : ''}` }
+              notes: `${isFree ? 'Free issue stock unloaded' : 'Unloaded'} from ${lorry.vehicleNumber} (loading correction)${notes?.trim() ? `: ${notes.trim()}` : ''}` }
           });
         }
 
@@ -2894,20 +2913,108 @@ app.post('/api/lorries/:id/unload', async (req: Request, res: Response) => {
   }
 });
 
+// Return / spoiled stock: any stock held at the outlet (this gate pass or carried over) leaves the outlet.
+// GOOD goes back to sellable warehouse stock, SPOILED goes to damaged stock. It is written on the open gate
+// pass as returned, so day-end does not count it as a shortage.
+app.post('/api/lorries/:id/return', async (req: Request, res: Response) => {
+  const { id: lorryId } = req.params;
+  const { items, condition, notes } = req.body || {};
+  if (condition !== 'GOOD' && condition !== 'SPOILED') {
+    return res.status(400).json({ error: 'Choose whether the items are good or spoiled.' });
+  }
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'Choose at least one item to return.' });
+  }
+  const spoiled = condition === 'SPOILED';
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const lorry = await tx.lorry.findUniqueOrThrow({ where: { id: lorryId } });
+      const open = await tx.lorryLoading.findFirst({
+        where: { lorryId, status: { in: ['LOADED', 'IN_TRANSIT'] } },
+        orderBy: { date: 'desc' },
+        include: { items: true }
+      });
+
+      const wanted = new Map<string, { qty: number; freeQty: number }>();
+      for (const item of items) {
+        const qty = parseQty(item?.quantity);
+        const freeQty = parseQty(item?.freeQuantity);
+        if (qty <= 0 && freeQty <= 0) continue;
+        const w = wanted.get(item.productId) || { qty: 0, freeQty: 0 };
+        w.qty = roundQty(w.qty + qty);
+        w.freeQty = roundQty(w.freeQty + freeQty);
+        wanted.set(item.productId, w);
+      }
+      if (wanted.size === 0) throw new Error('Enter a quantity for at least one item.');
+
+      let returned = 0;
+      const summary: string[] = [];
+      for (const [productId, w] of wanted) {
+        const stock = await tx.lorryStock.findUnique({ where: { lorryId_productId: { lorryId, productId } }, include: { product: true } });
+        if (!stock) throw new Error('That item is not at this outlet.');
+        const product = stock.product;
+        assertQtyAllowed(product, w.qty, w.freeQty);
+        if (w.qty > (stock.quantity || 0) + QTY_EPS) throw new Error(`Only ${roundQty(stock.quantity)} ${product.unit} of "${product.name}" is at ${lorry.vehicleNumber}.`);
+        if (w.freeQty > (stock.freeQuantity || 0) + QTY_EPS) throw new Error(`Only ${roundQty(stock.freeQuantity)} free ${product.unit} of "${product.name}" is at ${lorry.vehicleNumber}.`);
+
+        await tx.lorryStock.update({
+          where: { id: stock.id },
+          data: { quantity: { decrement: w.qty }, freeQuantity: { decrement: w.freeQty } }
+        });
+        await tx.product.update({
+          where: { id: productId },
+          data: spoiled
+            ? { damageStock: { increment: roundQty(w.qty + w.freeQty) } }
+            : { currentStock: { increment: w.qty }, freeStock: { increment: w.freeQty } }
+        });
+        for (const [q, isFree] of [[w.qty, false], [w.freeQty, true]] as Array<[number, boolean]>) {
+          if (q <= 0) continue;
+          await tx.stockMovement.create({
+            data: { productId, type: spoiled ? 'DAMAGE_RETURN' : 'LORRY_RETURN', quantity: q, isFreeIssue: isFree, referenceId: open?.loadingNumber || null,
+              notes: `${spoiled ? 'Spoiled stock' : 'Unsold stock'}${isFree ? ' (free issue)' : ''} returned from ${lorry.vehicleNumber}${notes?.trim() ? `: ${notes.trim()}` : ''}` }
+          });
+        }
+        const line = open?.items.find(i => i.productId === productId);
+        if (line) {
+          await tx.lorryLoadingItem.update({ where: { id: line.id }, data: { returnedQty: { increment: w.qty }, returnedFreeQty: { increment: w.freeQty } } });
+        }
+        returned += w.qty + w.freeQty;
+        summary.push(`${product.name} ${roundQty(w.qty)}${w.freeQty ? ` +${roundQty(w.freeQty)} free` : ''}`);
+      }
+
+      await roundQtyNoise(tx);
+      if (open) {
+        const stamp = new Date().toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
+        await tx.lorryLoading.update({
+          where: { id: open.id },
+          data: {
+            totalReturnedItems: { increment: roundQty(returned) },
+            notes: [open.notes, `[${spoiled ? 'Spoiled' : 'Returned'} ${stamp}: ${summary.join(', ')}${notes?.trim() ? ` - ${notes.trim()}` : ''}]`].filter(Boolean).join('\n')
+          }
+        });
+      }
+      return { returnedUnits: roundQty(returned), condition, vehicleNumber: lorry.vehicleNumber };
+    });
+    res.json(result);
+  } catch (error: any) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
 // Record an on-route inter-lorry stock exchange (V2V Transfer)
 app.post('/api/lorries/transfers', async (req: Request, res: Response) => {
   const { paperSlipNumber, fromLorryId, toLorryId, notes, transferredBy, items } = req.body;
 
   if (!fromLorryId || !toLorryId) {
-    return res.status(400).json({ error: 'Source lorry and destination lorry are required.' });
+    return res.status(400).json({ error: 'Source outlet and destination outlet are required.' });
   }
 
   if (fromLorryId === toLorryId) {
-    return res.status(400).json({ error: 'Cannot transfer stock to the same lorry.' });
+    return res.status(400).json({ error: 'Cannot transfer stock to the same outlet.' });
   }
 
   if (!Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({ error: 'At least one product item is required for inter-lorry exchange.' });
+    return res.status(400).json({ error: 'At least one product item is required for outlet transfer.' });
   }
 
   try {
@@ -3297,7 +3404,8 @@ app.post('/api/lorries/:id/bills', async (req: Request, res: Response) => {
         include: { route: true }
       });
 
-      const customer = await tx.customer.findUniqueOrThrow({ where: { id: customerId } });
+      const customer = isWalkInId(customerId) ? await walkInCustomer(tx) : await tx.customer.findUniqueOrThrow({ where: { id: customerId } });
+      const custId = customer.id;
 
       // Route selected by the rep on the mobile app (ignored if it no longer exists)
       let billRouteId: string | null = null;
@@ -3357,7 +3465,7 @@ app.post('/api/lorries/:id/bills', async (req: Request, res: Response) => {
 
           if (totalAvailable + QTY_EPS < totalNeeded) {
             throw new Error(
-              `Insufficient stock on Lorry ${lorry.vehicleNumber} for "${product.name}". Available in lorry: ${availableRegular} regular + ${availableFree} free (${totalAvailable} total), bill requires: ${qty} sold + ${freeQty} free (${totalNeeded} total)`
+              `Insufficient stock at ${lorry.vehicleNumber} for "${product.name}". Available in outlet: ${availableRegular} regular + ${availableFree} free (${totalAvailable} total), bill requires: ${qty} sold + ${freeQty} free (${totalNeeded} total)`
             );
           }
 
@@ -3504,7 +3612,7 @@ app.post('/api/lorries/:id/bills', async (req: Request, res: Response) => {
                 quantity: retQty,
                 isFreeIssue: false,
                 referenceId: paperBillNumber?.trim() || null,
-                notes: `Customer return in good condition (Bill #${paperBillNumber || 'Lorry'})`
+                notes: `Customer return in good condition (Bill #${paperBillNumber || 'Outlet'})`
               }
             });
           } else {
@@ -3520,7 +3628,7 @@ app.post('/api/lorries/:id/bills', async (req: Request, res: Response) => {
                 quantity: retQty,
                 isFreeIssue: false,
                 referenceId: paperBillNumber?.trim() || null,
-                notes: `Customer return - Damaged/Expired (Bill #${paperBillNumber || 'Lorry'}: ${ret.reason || 'Damage'})`
+                notes: `Customer return - Damaged/Expired (Bill #${paperBillNumber || 'Outlet'}: ${ret.reason || 'Damage'})`
               }
             });
           }
@@ -3550,6 +3658,12 @@ app.post('/api/lorries/:id/bills', async (req: Request, res: Response) => {
         : Math.min(netTotal, Math.max(0, isNaN(rawPaid) ? 0 : rawPaid));
       const paymentStatus = paidAmount >= netTotal ? 'PAID' : (paidAmount > 0 ? 'PARTIAL' : 'UNPAID');
       const balanceAmount = Math.max(0, netTotal - paidAmount);
+      if (customer.code === 'WALK-IN' && returnAmount > subtotal - discountAmount + 0.009) {
+        throw new Error('The return is worth more than the new items. Add more items, or choose a registered customer to keep the credit.');
+      }
+      if (customer.code === 'WALK-IN' && balanceAmount > 0.009) {
+        throw new Error('Walk-in bills must be fully paid. Choose a registered customer to give credit.');
+      }
 
       // Order number
       const todayStr = localYmd(new Date()).replace(/-/g, '');
@@ -3563,7 +3677,7 @@ app.post('/api/lorries/:id/bills', async (req: Request, res: Response) => {
           orderNumber,
           clientRef: billClientRef,
           paperBillNumber: paperBillNumber?.trim() || null,
-          customerId,
+          customerId: custId,
           lorryId,
           repId: billRepId,
           routeId: billRouteId || lorry.routeId || customer.routeId || null,
@@ -3581,7 +3695,7 @@ app.post('/api/lorries/:id/bills', async (req: Request, res: Response) => {
           cashReceived: isCheque ? 0 : paidAmount,
           paidAmount,
           balanceAmount,
-          notes: notes?.trim() || `Driver: ${lorry.driverName} (${lorry.vehicleNumber})`,
+          notes: notes?.trim() || `Manager: ${lorry.driverName} (${lorry.vehicleNumber})`,
           dispatchedAt: new Date(),
           deliveredAt: new Date(),
           items: {
@@ -3615,15 +3729,15 @@ app.post('/api/lorries/:id/bills', async (req: Request, res: Response) => {
           data: {
             receiptNumber: rcptNum,
             createdAt: clientMoment(req.body.billedAt),
-            customerId,
+            customerId: custId,
             amount: netTotal,
             paymentMethod: 'CHEQUE',
             chequeNumber: chequeNumber?.trim() || `CHQ-${newOrder.orderNumber}`,
             bankName: bankName?.trim() || null,
             chequeDate: chequeDate ? new Date(chequeDate) : new Date(),
             chequeStatus: 'PENDING',
-            notes: `Rep Cheque Payment for ${newOrder.orderNumber}`,
-            collectedBy: lorry.driverName || 'Rep',
+            notes: `Cashier Cheque Payment for ${newOrder.orderNumber}`,
+            collectedBy: lorry.driverName || 'Cashier',
             lorryId
           } as any
         });
@@ -3642,14 +3756,14 @@ app.post('/api/lorries/:id/bills', async (req: Request, res: Response) => {
       const creditAmount = balanceAmount;
       if (creditAmount > 0) {
         await tx.customer.update({
-          where: { id: customerId },
+          where: { id: custId },
           data: { outstandingBalance: { increment: creditAmount } }
         });
-      } else if (returnAmount > (subtotal - discountAmount)) {
+      } else if (customer.code !== 'WALK-IN' && returnAmount > (subtotal - discountAmount)) {
         const excessReturnCredit = returnAmount - Math.max(0, subtotal - discountAmount);
         if (excessReturnCredit > 0) {
           await tx.customer.update({
-            where: { id: customerId },
+            where: { id: custId },
             data: { outstandingBalance: { decrement: excessReturnCredit } }
           });
         }
@@ -3694,11 +3808,11 @@ app.post('/api/lorries/:id/bills', async (req: Request, res: Response) => {
             data: {
               receiptNumber: rcptNum,
               createdAt: clientMoment(req.body.billedAt),
-              customerId,
+              customerId: custId,
               amount: applyAmt,
               paymentMethod: prevMethod,
-              notes: `Cleared Previous Bill ${targetOrder.orderNumber} during Delivery ${orderNumber}`,
-              collectedBy: lorry.driverName || 'Driver',
+              notes: `Cleared Previous Bill ${targetOrder.orderNumber} with bill ${orderNumber}`,
+              collectedBy: lorry.driverName || 'Manager',
               lorryId
             }
           });
@@ -3709,7 +3823,7 @@ app.post('/api/lorries/:id/bills', async (req: Request, res: Response) => {
               paymentId: paymentReceipt.id,
               orderId: targetOrder.id,
               amount: applyAmt,
-              notes: `Delivery knock-off on ${orderNumber}`
+              notes: `Old bill cleared on ${orderNumber}`
             }
           });
 
@@ -3730,7 +3844,7 @@ app.post('/api/lorries/:id/bills', async (req: Request, res: Response) => {
 
           // Decrement customer outstanding balance for cleared previous bill
           await tx.customer.update({
-            where: { id: customerId },
+            where: { id: custId },
             data: { outstandingBalance: { decrement: applyAmt } }
           });
 
@@ -3803,7 +3917,7 @@ const lineNetLoaded = (i: any) =>
 async function settleCashOnly(tx: any, lorry: { id: string; vehicleNumber: string; routeId: string | null }, loadingId: string, cashHandover: any, notes: any) {
   await syncLoadingTotals(tx, loadingId);
   const loading = await tx.lorryLoading.findUniqueOrThrow({ where: { id: loadingId }, include: { items: true } });
-  if (loading.lorryId !== lorry.id) throw new Error('This gate pass belongs to another lorry.');
+  if (loading.lorryId !== lorry.id) throw new Error('This gate pass belongs to another outlet.');
   if (loading.status === 'SETTLED') throw new Error(`Gate pass ${loading.loadingNumber} is already settled.`);
 
   const stock: Array<{ productId: string; quantity: number; freeQuantity: number }> = await tx.lorryStock.findMany({
@@ -3811,12 +3925,16 @@ async function settleCashOnly(tx: any, lorry: { id: string; vehicleNumber: strin
   });
   const onLorry = new Map(stock.map(st => [st.productId, { reg: roundQty(Math.max(0, st.quantity || 0)), free: roundQty(Math.max(0, st.freeQuantity || 0)) }]));
 
+  let returnedToday = 0;
   for (const it of loading.items) {
     const c = onLorry.get(it.productId) || { reg: 0, free: 0 };
-    const discrepancy = roundQty(lineNetLoaded(it) - ((it.soldQty || 0) + (it.freeQty || 0) + c.reg + c.free));
+    // Stock returned or thrown away during the day is already on the line; it is not a shortage
+    const back = (it.returnedQty || 0) + (it.returnedFreeQty || 0);
+    returnedToday += back;
+    const discrepancy = roundQty(lineNetLoaded(it) - ((it.soldQty || 0) + (it.freeQty || 0) + back + c.reg + c.free));
     await tx.lorryLoadingItem.update({
       where: { id: it.id },
-      data: { carriedOutQty: c.reg, carriedOutFreeQty: c.free, returnedQty: 0, returnedFreeQty: 0, discrepancyQty: discrepancy }
+      data: { carriedOutQty: c.reg, carriedOutFreeQty: c.free, discrepancyQty: discrepancy }
     });
   }
 
@@ -3835,7 +3953,7 @@ async function settleCashOnly(tx: any, lorry: { id: string; vehicleNumber: strin
         status: 'LOADED',
         date: new Date(),
         totalLoadedItems: 0,
-        notes: `Carried over from ${loading.loadingNumber}: ${carried} units still on the lorry (cash-only settlement)`
+        notes: `Carried over from ${loading.loadingNumber}: ${carried} units still at the outlet (cash-only settlement)`
       },
       select: { id: true, loadingNumber: true }
     });
@@ -3848,13 +3966,13 @@ async function settleCashOnly(tx: any, lorry: { id: string; vehicleNumber: strin
   }
 
   await roundQtyNoise(tx);
-  const note = `[Cash-only settlement: ${carried} units stayed on the lorry${next ? `, carried to ${next.loadingNumber}` : ''}]`;
+  const note = `[Cash-only settlement: ${carried} units stayed at the outlet${next ? `, carried to ${next.loadingNumber}` : ''}]`;
   const settled = await tx.lorryLoading.update({
     where: { id: loadingId },
     data: {
       status: 'SETTLED',
       settledAt: new Date(),
-      totalReturnedItems: 0,
+      totalReturnedItems: roundQty(returnedToday),
       cashCollected: cashHandover !== undefined ? parseFloat(cashHandover) || 0 : loading.cashCollected,
       notes: [notes?.trim() || loading.notes, note].filter(Boolean).join('\n')
     },
@@ -3884,8 +4002,9 @@ app.post('/api/lorries/:id/settle', async (req: Request, res: Response) => {
         include: { items: { include: { product: true } } }
       });
 
-      let totalReturned = 0;
-      let totalReturnedFree = 0;
+      // Start from what was already returned or thrown away during the day
+      let totalReturned = loading.items.reduce((s, i) => s + (i.returnedQty || 0), 0);
+      let totalReturnedFree = loading.items.reduce((s, i) => s + (i.returnedFreeQty || 0), 0);
 
       // Process each returned product
       for (const ret of returns || []) {
@@ -3914,7 +4033,7 @@ app.post('/api/lorries/:id/settle', async (req: Request, res: Response) => {
                 quantity: returnQty,
                 isFreeIssue: false,
                 referenceId: loading.loadingNumber,
-                notes: `Unsold regular stock returned from Lorry ${lorry.vehicleNumber}`
+                notes: `Unsold regular stock returned from ${lorry.vehicleNumber}`
               }
             });
           }
@@ -3927,7 +4046,7 @@ app.post('/api/lorries/:id/settle', async (req: Request, res: Response) => {
                 quantity: returnFreeQty,
                 isFreeIssue: true,
                 referenceId: loading.loadingNumber,
-                notes: `Unsold free issue stock returned from Lorry ${lorry.vehicleNumber} (Cost: Rs. 0.00)`
+                notes: `Unsold free issue stock returned from ${lorry.vehicleNumber} (Cost: Rs. 0.00)`
               }
             });
           }
@@ -3938,12 +4057,15 @@ app.post('/api/lorries/:id/settle', async (req: Request, res: Response) => {
         if (itemLine) {
           const totalDispatched = itemLine.soldQty + (itemLine.freeQty || 0);
           const totalNetLoaded = lineNetLoaded(itemLine);
-          const discrepancy = roundQty(totalNetLoaded - (totalDispatched + returnQty + returnFreeQty));
+          // Units already returned or thrown away earlier in the day stay on the line and are added to
+          const earlierQty = itemLine.returnedQty || 0;
+          const earlierFree = itemLine.returnedFreeQty || 0;
+          const discrepancy = roundQty(totalNetLoaded - (totalDispatched + earlierQty + earlierFree + returnQty + returnFreeQty));
           await tx.lorryLoadingItem.update({
             where: { id: itemLine.id },
             data: {
-              returnedQty: returnQty,
-              returnedFreeQty: returnFreeQty,
+              returnedQty: roundQty(earlierQty + returnQty),
+              returnedFreeQty: roundQty(earlierFree + returnFreeQty),
               discrepancyQty: discrepancy
             }
           });
@@ -3986,7 +4108,7 @@ app.post('/api/lorries/:id/settle', async (req: Request, res: Response) => {
             if (q <= 0) continue;
             await tx.stockMovement.create({
               data: { productId: ls.productId, type: 'LORRY_RETURN', quantity: q, isFreeIssue: isFree, referenceId: loading.loadingNumber,
-                notes: `${isFree ? 'Free issue stock' : 'Stock'} left on Lorry ${lorry.vehicleNumber} (not on gate pass) returned at settlement` }
+                notes: `${isFree ? 'Free issue stock' : 'Stock'} left at ${lorry.vehicleNumber} (not on gate pass) returned at settlement` }
             });
           }
           totalReturned += reg;
@@ -4003,7 +4125,7 @@ app.post('/api/lorries/:id/settle', async (req: Request, res: Response) => {
         data: {
           status: 'SETTLED',
           settledAt: new Date(),
-          totalReturnedItems: totalReturned + totalReturnedFree,
+          totalReturnedItems: roundQty(totalReturned + totalReturnedFree),
           cashCollected: cashHandover !== undefined ? parseFloat(cashHandover) : loading.cashCollected,
           notes: notes?.trim() || loading.notes
         },
@@ -4026,9 +4148,33 @@ app.post('/api/lorries/:id/settle', async (req: Request, res: Response) => {
 // 6. CUSTOMER & CLIENT DIRECTORY
 // ========================================================
 
+// The one shared customer for walk-in sales (counter and outlets). It never carries a balance.
+const isWalkInId = (id: any) => id === 'walk-in' || id === 'WALK-IN';
+async function walkInCustomer(db: any) {
+  const found = await db.customer.findUnique({ where: { code: 'WALK-IN' } });
+  if (found) return found;
+  return db.customer.upsert({
+    where: { code: 'WALK-IN' },
+    update: {},
+    create: {
+      code: 'WALK-IN',
+      name: 'Walk-in Cash Customer',
+      companyName: 'Counter Customer',
+      phone: '—',
+      deliveryAddress: 'Direct Sales Counter',
+      city: 'Counter',
+      pricingTier: 'STANDARD',
+      discountPercentage: 0,
+      creditLimit: 0,
+      outstandingBalance: 0
+    }
+  });
+}
+
 // List customers
 app.get('/api/customers', async (req: Request, res: Response) => {
   try {
+    await walkInCustomer(prisma); // the outlet screen needs it in its saved list to work offline
     const { search, routeId } = req.query;
     const where: any = {};
 
@@ -4067,17 +4213,7 @@ app.post('/api/customers', async (req: Request, res: Response) => {
     const { name, companyName, phone, deliveryAddress, city, routeId, pricingTier, discountPercentage, creditLimit } = req.body;
 
     if (!name || !phone || !deliveryAddress) {
-      return res.status(400).json({ error: 'Name, Phone, and Delivery Address are required.' });
-    }
-
-    const trimmedRouteId = typeof routeId === 'string' ? routeId.trim() : '';
-    if (!trimmedRouteId) {
-      return res.status(400).json({ error: 'Assigned Route is required. Every customer must belong to an active route.' });
-    }
-
-    const routeExists = await prisma.route.findUnique({ where: { id: trimmedRouteId } });
-    if (!routeExists) {
-      return res.status(400).json({ error: 'The selected route does not exist. Please select a valid route.' });
+      return res.status(400).json({ error: 'Name, Phone, and Address are required.' });
     }
 
     const trimmedName = name.trim();
@@ -4122,7 +4258,7 @@ app.post('/api/customers', async (req: Request, res: Response) => {
         phone: trimmedPhone,
         deliveryAddress: deliveryAddress.trim(),
         city: city?.trim() || 'Local',
-        routeId: trimmedRouteId,
+        routeId: typeof routeId === 'string' && routeId.trim() ? routeId.trim() : null,
         pricingTier: pricingTier || 'STANDARD',
         discountPercentage: parseFloat(discountPercentage || 0),
         creditLimit: parseFloat(creditLimit || 50000)
@@ -4142,18 +4278,8 @@ app.put('/api/customers/:id', async (req: Request, res: Response) => {
     const { id } = req.params;
     const { name, companyName, phone, deliveryAddress, city, routeId, pricingTier, discountPercentage, creditLimit, outstandingBalance } = req.body;
 
-    let targetRouteId: string | undefined = undefined;
-    if (routeId !== undefined) {
-      const trimmedRouteId = typeof routeId === 'string' ? routeId.trim() : '';
-      if (!trimmedRouteId) {
-        return res.status(400).json({ error: 'Assigned Route is required. Every customer must belong to an active route.' });
-      }
-      const routeExists = await prisma.route.findUnique({ where: { id: trimmedRouteId } });
-      if (!routeExists) {
-        return res.status(400).json({ error: 'The selected route does not exist. Please select a valid route.' });
-      }
-      targetRouteId = trimmedRouteId;
-    }
+    // Customers no longer need a route; one saved earlier is kept unless a new one is sent
+    const targetRouteId = typeof routeId === 'string' && routeId.trim() ? routeId.trim() : undefined;
 
     const updated = await prisma.customer.update({
       where: { id },
@@ -5077,24 +5203,8 @@ app.post('/api/orders', async (req: Request, res: Response) => {
     }
     const newOrder = await prisma.$transaction(async (tx) => {
       let customer;
-      if (!customerId || customerId === 'walk-in' || customerId === 'WALK-IN') {
-        customer = await tx.customer.findUnique({ where: { code: 'WALK-IN' } });
-        if (!customer) {
-          customer = await tx.customer.create({
-            data: {
-              code: 'WALK-IN',
-              name: walkInName ? `Walk-in: ${walkInName.trim()}` : 'Walk-in Cash Customer',
-              companyName: 'Counter Customer',
-              phone: walkInPhone?.trim() || '—',
-              deliveryAddress: 'Direct Warehouse Sales Counter',
-              city: 'Warehouse Counter',
-              pricingTier: 'STANDARD',
-              discountPercentage: 0.0,
-              creditLimit: 0,
-              outstandingBalance: 0
-            }
-          });
-        }
+      if (!customerId || isWalkInId(customerId)) {
+        customer = await walkInCustomer(tx);
       } else {
         customer = await tx.customer.findUniqueOrThrow({ where: { id: customerId } });
       }
@@ -5604,7 +5714,7 @@ app.put('/api/orders/:id/edit', async (req: Request, res: Response) => {
             const reg = ls?.quantity || 0;
             const free = ls?.freeQuantity || 0;
             if (reg + free + QTY_EPS < delta) {
-              throw new Error(`Not enough stock on lorry ${existing.lorry?.vehicleNumber || ''} for "${name}": ${reg + free} available, edit needs ${delta} more.`);
+              throw new Error(`Not enough stock on outlet ${existing.lorry?.vehicleNumber || ''} for "${name}": ${reg + free} available, edit needs ${delta} more.`);
             }
             const fromReg = Math.min(reg, delta);
             await tx.lorryStock.update({
@@ -6037,7 +6147,7 @@ app.get('/api/reports/dashboard-stats', async (req: Request, res: Response) => {
         id: l.id,
         vehicleNumber: l.vehicleNumber,
         driverName: l.driverName,
-        routeName: l.route?.name || 'Unassigned',
+        routeName: l.route?.name || '',
         status: activeLoading ? (activeLoading.status === 'SETTLED' ? 'SETTLED' : 'ACTIVE') : 'READY_TO_LOAD',
         floatingStockUnits,
         todaySales: lorryPeriodSales,
@@ -6088,7 +6198,7 @@ app.get('/api/reports/dashboard-stats', async (req: Request, res: Response) => {
         status: r.status as 'ACTIVE' | 'INACTIVE',
         vehicleNumber: r.lorry?.vehicleNumber || null,
         driverName: r.lorry?.driverName || null,
-        routeName: r.lorry?.route?.name || 'Assigned Route',
+        routeName: r.lorry?.route?.name || '',
         todaySales,
         todayCash,
         todayCollections,
@@ -6329,10 +6439,10 @@ async function mergeOpenLoadings() {
         });
         await roundQtyNoise(tx);
         await syncLoadingTotals(tx, keep.id);
-        console.log(`[Gate Pass] Lorry ${g.lorryId}: merged ${merged.join(', ')} into ${keep.loadingNumber}`);
+        console.log(`[Gate Pass] Outlet ${g.lorryId}: merged ${merged.join(', ')} into ${keep.loadingNumber}`);
       });
     } catch (err) {
-      console.error(`[Gate Pass] Merge failed for lorry ${g.lorryId}:`, err);
+      console.error(`[Gate Pass] Merge failed for outlet ${g.lorryId}:`, err);
     }
   }
 }
@@ -6954,8 +7064,8 @@ app.get('/api/reports/vehicle-returns', async (req: Request, res: Response) => {
       customerName: r.order.customer?.name || 'Customer',
       customerCode: r.order.customer?.code || '',
       lorryId: sellerId,
-      vehicleNumber: seller?.vehicleNumber || (sellerId ? 'Unknown Lorry' : 'Warehouse Counter'),
-      driverName: seller?.driverName || (sellerId ? 'Driver' : 'Counter Sale'),
+      vehicleNumber: seller?.vehicleNumber || (sellerId ? 'Unknown Outlet' : 'Warehouse Counter'),
+      driverName: seller?.driverName || (sellerId ? 'Manager' : 'Counter Sale'),
       routeName: r.order.route?.name || seller?.route?.name || (sellerId ? 'Route' : 'Direct Counter'),
       routeCode: r.order.route?.code || seller?.route?.code || '',
       collectedVehicleNumber: r.order.lorry?.vehicleNumber || 'Warehouse Counter',
@@ -7234,7 +7344,7 @@ app.get('/api/reports/rep-performance', async (req: Request, res: Response) => {
         customerName: o.customer?.name || 'Walk-in',
         customerCode: o.customer?.code || '',
         repId: rep?.id || null,
-        repName: rep?.fullName || o.lorry?.driverName || 'Driver Rep',
+        repName: rep?.fullName || o.lorry?.driverName || 'Manager Cashier',
         lorryId: o.lorryId,
         vehicleNumber: o.lorry?.vehicleNumber || null,
         routeName: o.lorry?.route?.name || (o as any).route?.name || null,
@@ -7300,7 +7410,7 @@ app.get('/api/reports/rep-detail', async (req: Request, res: Response) => {
       where: { id: repId },
       select: { id: true, fullName: true, lorryId: true }
     });
-    if (!rep) return res.status(404).json({ error: 'Rep not found.' });
+    if (!rep) return res.status(404).json({ error: 'Cashier not found.' });
 
     const createdAt = from || to
       ? { gte: from ? new Date(from as string) : undefined, lte: to ? new Date(to as string) : undefined }
@@ -7538,17 +7648,13 @@ app.get('/api/reports/route-sales', async (req: Request, res: Response) => {
   }
 });
 
-// Every customer who owes money, grouped by route, with ageing of their unpaid bills.
+// Every customer who owes money, with ageing of their unpaid bills.
 // Outstanding is the customer's current balance (not period-bound). It is spread over
 // their unpaid bills newest-first (older bills are assumed settled first); anything left
 // over with no unpaid bill behind it is reported as "Opening / other".
 app.get('/api/reports/route-customer-outstanding', async (_req: Request, res: Response) => {
   try {
-    const [routes, customers] = await Promise.all([
-      prisma.route.findMany({
-        select: { id: true, code: true, name: true, _count: { select: { customers: true } } },
-        orderBy: { code: 'asc' }
-      }),
+    const [customers] = await Promise.all([
       prisma.customer.findMany({
         where: { outstandingBalance: { gt: 0.009 } },
         select: {
@@ -7559,7 +7665,7 @@ app.get('/api/reports/route-customer-outstanding', async (_req: Request, res: Re
     ]);
     const customerIds = customers.map(c => c.id);
 
-    const [unpaidOrders, lastPayments, lastBills, unroutedCount] = await Promise.all([
+    const [unpaidOrders, lastPayments, lastBills, accountCount] = await Promise.all([
       customerIds.length
         ? prisma.order.findMany({
             where: {
@@ -7585,7 +7691,7 @@ app.get('/api/reports/route-customer-outstanding', async (_req: Request, res: Re
             _max: { createdAt: true }
           })
         : Promise.resolve([] as any[]),
-      prisma.customer.count({ where: { routeId: null } })
+      prisma.customer.count({ where: { code: { not: 'WALK-IN' } } })
     ]);
 
     const ordersByCustomer = new Map<string, any[]>();
@@ -7651,8 +7757,7 @@ app.get('/api/reports/route-customer-outstanding', async (_req: Request, res: Re
 
     const addAging = (a: any, b: any) => { for (const k of Object.keys(a)) a[k] += b[k] || 0; };
     const buildGroup = (id: string | null, code: string, name: string, customerCount: number) => {
-      const list = rows
-        .filter(r => (r.routeId || null) === id)
+      const list = [...rows]
         .sort((a, b) => b.outstanding - a.outstanding);
       const aging = emptyAging();
       list.forEach(r => addAging(aging, r.aging));
@@ -7667,12 +7772,7 @@ app.get('/api/reports/route-customer-outstanding', async (_req: Request, res: Re
       };
     };
 
-    const groups = routes.map(r => buildGroup(r.id, r.code, r.name, r._count.customers));
-    const knownRouteIds = new Set(routes.map(r => r.id));
-    if (rows.some(r => !r.routeId || !knownRouteIds.has(r.routeId))) {
-      rows.forEach(r => { if (r.routeId && !knownRouteIds.has(r.routeId)) r.routeId = null; });
-      groups.push(buildGroup(null, '-', 'No Route', unroutedCount));
-    }
+    const groups = [buildGroup(null, '-', 'All customers', accountCount)];
 
     const totalAging = emptyAging();
     groups.forEach(g => addAging(totalAging, g.aging));
@@ -8105,7 +8205,7 @@ async function computeProfitAndLoss(startDate: Date, endDate: Date) {
       channelMap.set(lorry.id, {
         id: lorry.id,
         channelName: lorry.vehicleNumber,
-        subtext: `${lorry.driverName} • ${lorry.route?.name || 'Assigned Route'}`,
+        subtext: [lorry.driverName, lorry.address].filter(Boolean).join(' • '),
         billsCount: 0,
         netRevenue: 0,
         cogs: 0,
@@ -9209,7 +9309,7 @@ app.post('/api/hr/employees/sync', async (_req: Request, res: Response) => {
   try {
     await syncFleetAndRepsToEmployees();
     const count = await prisma.employee.count();
-    res.json({ success: true, message: 'Staff directory successfully synced with fleet & reps', totalEmployees: count });
+    res.json({ success: true, message: 'Staff directory successfully synced with outlet staff', totalEmployees: count });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -10130,125 +10230,6 @@ app.put('/api/settings', async (req: Request, res: Response) => {
   }
 });
 
-// ========================================================
-// LIVE REP GPS LOCATION TRACKING
-// ========================================================
-app.post('/api/rep-locations', async (req: Request, res: Response) => {
-  try {
-    const {
-      userId,
-      lorryId,
-      latitude,
-      longitude,
-      accuracy,
-      speed,
-      recordedAt
-    } = req.body;
-
-    if (!userId || latitude === undefined || longitude === undefined) {
-      return res.status(400).json({ error: 'userId, latitude, and longitude are required.' });
-    }
-
-    const lat = parseFloat(latitude);
-    const lng = parseFloat(longitude);
-    if (isNaN(lat) || isNaN(lng)) {
-      return res.status(400).json({ error: 'Invalid coordinates.' });
-    }
-
-    const parsedSpeed = speed !== undefined && speed !== null ? parseFloat(speed) : null;
-    const parsedAccuracy = accuracy !== undefined && accuracy !== null ? parseFloat(accuracy) : null;
-    const timestamp = recordedAt ? new Date(recordedAt) : new Date();
-
-    const existingUser = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true }
-    });
-    if (!existingUser) {
-      return res.status(404).json({
-        error: 'Rep user record not found. Please log out and log in again.',
-        code: 'USER_NOT_FOUND'
-      });
-    }
-
-    let validLorryId: string | null = null;
-    if (lorryId) {
-      const existingLorry = await prisma.lorry.findUnique({
-        where: { id: lorryId },
-        select: { id: true }
-      });
-      validLorryId = existingLorry ? existingLorry.id : null;
-    }
-
-    const [updatedUser, locRecord] = await prisma.$transaction([
-      prisma.user.update({
-        where: { id: userId },
-        data: {
-          lastLatitude: lat,
-          lastLongitude: lng,
-          lastSpeed: parsedSpeed,
-          lastLocationAt: timestamp
-        }
-      }),
-      prisma.repLocation.create({
-        data: {
-          userId,
-          lorryId: validLorryId,
-          latitude: lat,
-          longitude: lng,
-          accuracy: parsedAccuracy,
-          speed: parsedSpeed,
-          recordedAt: timestamp
-        }
-      })
-    ]);
-
-    res.json({
-      userId: updatedUser.id,
-      repName: updatedUser.fullName,
-      latitude: updatedUser.lastLatitude,
-      longitude: updatedUser.lastLongitude,
-      speed: updatedUser.lastSpeed,
-      lastLocationAt: updatedUser.lastLocationAt,
-      locationId: locRecord.id
-    });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-app.get('/api/rep-locations', async (_req: Request, res: Response) => {
-  try {
-    const reps = await prisma.user.findMany({
-      where: {
-        role: 'REP'
-      },
-      select: {
-        id: true,
-        username: true,
-        fullName: true,
-        phone: true,
-        lorryId: true,
-        lorry: {
-          select: {
-            id: true,
-            vehicleNumber: true,
-            driverName: true,
-            route: { select: { id: true, name: true } }
-          }
-        },
-        lastLatitude: true,
-        lastLongitude: true,
-        lastSpeed: true,
-        lastLocationAt: true
-      },
-      orderBy: { lastLocationAt: 'desc' }
-    });
-    res.json(reps);
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
 // In-app assistant (admins only), built in: no AI service or API key
 registerAssistantRoutes(app, { prisma, localYmd, splitBillAtBilling, computeLoadingTotals, isBillTimeCheque, textMatch, computeProfitAndLoss, settlementSummary });
 
@@ -10263,6 +10244,8 @@ if (fs.existsSync(distPath)) {
   app.get('*', (req: Request, res: Response) => {
     if (!req.path.startsWith('/api')) {
       res.sendFile(path.join(distPath, 'index.html'));
+    } else {
+      res.status(404).json({ error: 'Not found.' });
     }
   });
 }
@@ -10303,9 +10286,9 @@ async function backfillBillReps() {
       returns += (await prisma.orderReturn.updateMany({ where: { attributedRepId: null, attributedLorryId: lorryId }, data: { attributedRepId: ids[0] } })).count;
       returns += (await prisma.orderReturn.updateMany({ where: { attributedRepId: null, attributedLorryId: null, order: { lorryId } }, data: { attributedRepId: ids[0] } })).count;
     }
-    if (orders || returns) console.log(`[System Init] Linked ${orders} bills and ${returns} returns to reps`);
+    if (orders || returns) console.log(`[System Init] Linked ${orders} bills and ${returns} returns to cashiers`);
   } catch (err) {
-    console.error('[System Init] Rep backfill skipped:', err);
+    console.error('[System Init] Cashier backfill skipped:', err);
   }
 }
 

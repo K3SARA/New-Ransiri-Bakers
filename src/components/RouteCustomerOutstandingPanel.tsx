@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, Printer, RefreshCw, Search, Users } from 'lucide-react';
+import { AlertTriangle, Printer, RefreshCw, Search, Users } from 'lucide-react';
 import { ReportService } from '../services/api';
 import { printReport, fmtDate } from '../utils/reportPrint';
 import { useCurrency } from '../context/CurrencyContext';
@@ -49,11 +49,9 @@ export const RouteCustomerOutstandingPanel: React.FC = () => {
   const [report, setReport] = useState<RouteCustomerOutstandingReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [routeFilter, setRouteFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('outstanding');
   const [overLimitOnly, setOverLimitOnly] = useState(false);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const load = async () => {
     setLoading(true);
@@ -73,7 +71,7 @@ export const RouteCustomerOutstandingPanel: React.FC = () => {
 
   const groupKey = (g: RouteOutstandingGroup) => g.id || 'none';
 
-  // Apply route / search / over-limit filters and sorting; recompute each route's totals from what's shown
+  // Apply search / over-limit filters and sorting; recompute the totals from what's shown
   const groups = useMemo(() => {
     if (!report) return [];
     const q = search.trim().toLowerCase();
@@ -84,7 +82,6 @@ export const RouteCustomerOutstandingPanel: React.FC = () => {
           ? (b.daysOutstanding ?? -1) - (a.daysOutstanding ?? -1)
           : b.outstanding - a.outstanding;
     return report.routes
-      .filter((g) => routeFilter === 'ALL' || groupKey(g) === routeFilter)
       .map((g) => {
         const customers = g.customers
           .filter((c) => !overLimitOnly || c.overLimit)
@@ -109,10 +106,9 @@ export const RouteCustomerOutstandingPanel: React.FC = () => {
           overLimitCount: customers.filter((c) => c.overLimit).length
         };
       });
-  }, [report, routeFilter, search, sortKey, overLimitOnly]);
+  }, [report, search, sortKey, overLimitOnly]);
 
-  const isFiltered = routeFilter !== 'ALL' || !!search.trim() || overLimitOnly;
-  const visibleGroups = isFiltered ? groups.filter((g) => g.customers.length > 0) : groups;
+  const visibleGroups = groups.filter((g) => g.customers.length > 0);
 
   const totals = useMemo(() => {
     const aging: OutstandingAging = { d0_30: 0, d31_60: 0, d61_90: 0, d90p: 0, opening: 0 };
@@ -126,21 +122,10 @@ export const RouteCustomerOutstandingPanel: React.FC = () => {
     };
   }, [groups]);
 
-  const toggle = (key: string) =>
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
-      return next;
-    });
-  const allExpanded = visibleGroups.length > 0 && visibleGroups.every((g) => expanded.has(groupKey(g)));
-  const toggleAll = () =>
-    setExpanded(allExpanded ? new Set() : new Set(visibleGroups.map(groupKey)));
-
   const handlePrint = () => {
     if (!report) return;
     const m = (v?: number | null) => formatMoney(v || 0);
     const filterBits = [
-      routeFilter !== 'ALL' ? `Route: ${visibleGroups[0]?.name || ''}` : '',
       search.trim() ? `Search: "${search.trim()}"` : '',
       overLimitOnly ? 'Over credit limit only' : ''
     ].filter(Boolean);
@@ -148,9 +133,9 @@ export const RouteCustomerOutstandingPanel: React.FC = () => {
     const agingCells = (a: OutstandingAging) => AGING_BUCKETS.map((b) => (a[b.key] > 0.009 ? m(a[b.key]) : '-'));
 
     printReport({
-      title: 'Customer Outstanding by Route',
+      title: 'Customer Outstanding',
       subtitle: `Current balances as at ${new Date().toLocaleString()}${filterBits.length ? ` • ${filterBits.join(' • ')}` : ''}`,
-      jobName: `Customer Outstanding by Route - ${fmtDate(new Date().toISOString())}`,
+      jobName: `Customer Outstanding - ${fmtDate(new Date().toISOString())}`,
       orientation: 'landscape',
       summary: [
         { label: 'Total Outstanding', value: m(totals.totalOutstanding) },
@@ -160,36 +145,8 @@ export const RouteCustomerOutstandingPanel: React.FC = () => {
         ...AGING_BUCKETS.map((b) => ({ label: b.label, value: m(totals.aging[b.key]) }))
       ],
       tables: [
-        {
-          title: 'Route summary',
-          columns: [
-            { label: 'Route' },
-            { label: 'Owing / Outlets', align: 'right' },
-            { label: 'Unpaid Bills', align: 'right' },
-            ...AGING_BUCKETS.map((b) => ({ label: b.short, align: 'right' as const })),
-            { label: 'Outstanding', align: 'right' },
-            { label: 'Share', align: 'right' }
-          ],
-          rows: printGroups.map((g) => [
-            `${g.code !== '-' ? `${g.code} ` : ''}${g.name}`,
-            `${g.customersOwing} / ${g.customerCount}`,
-            String(g.unpaidBills),
-            ...agingCells(g.aging),
-            m(g.totalOutstanding),
-            totals.totalOutstanding > 0 ? `${Math.round((g.totalOutstanding / totals.totalOutstanding) * 100)}%` : '-'
-          ]),
-          footer: [
-            'Total',
-            String(totals.customersOwing),
-            String(totals.unpaidBills),
-            ...agingCells(totals.aging),
-            m(totals.totalOutstanding),
-            '100%'
-          ],
-          emptyText: 'No customers owe money.'
-        },
         ...printGroups.map((g) => ({
-          title: `${g.code !== '-' ? `${g.code} • ` : ''}${g.name} — ${g.customersOwing} of ${g.customerCount} customers owing • ${m(g.totalOutstanding)}`,
+          title: `${g.customersOwing} of ${g.customerCount} customers owing • ${m(g.totalOutstanding)}`,
           columns: [
             { label: '#' },
             { label: 'Customer' },
@@ -214,7 +171,7 @@ export const RouteCustomerOutstandingPanel: React.FC = () => {
           ]),
           footer: [
             '',
-            'Route total',
+            'Total',
             '',
             String(g.unpaidBills),
             '',
@@ -236,10 +193,10 @@ export const RouteCustomerOutstandingPanel: React.FC = () => {
         <div>
           <span className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
             <Users className="w-3.5 h-3.5 text-orange-600" />
-            Customer Outstanding by Route
+            Customer Outstanding
           </span>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Every customer who owes money, route by route, with how old their unpaid bills are • current balances (all periods)
+            Every customer who owes money, with how old their unpaid bills are • current balances (all periods)
           </p>
         </div>
         <div className="flex items-center gap-1.5 print:hidden">
@@ -316,18 +273,6 @@ export const RouteCustomerOutstandingPanel: React.FC = () => {
 
           {/* Filters */}
           <div className="flex flex-col md:flex-row gap-2 print:hidden">
-            <select
-              value={routeFilter}
-              onChange={(e) => setRouteFilter(e.target.value)}
-              className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer md:min-w-[200px]"
-            >
-              <option value="ALL">All routes</option>
-              {report.routes.map((g) => (
-                <option key={groupKey(g)} value={groupKey(g)}>
-                  {g.code !== '-' ? `${g.code} • ` : ''}{g.name} ({g.customersOwing})
-                </option>
-              ))}
-            </select>
             <div className="relative flex-1">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -353,65 +298,15 @@ export const RouteCustomerOutstandingPanel: React.FC = () => {
             </label>
           </div>
 
-          {/* Routes */}
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-              {visibleGroups.length} {visibleGroups.length === 1 ? 'route' : 'routes'}
-            </span>
-            {visibleGroups.length > 0 && (
-              <button type="button" onClick={toggleAll} className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer print:hidden">
-                {allExpanded ? 'Collapse all' : 'Expand all'}
-              </button>
-            )}
-          </div>
-
           {visibleGroups.length === 0 ? (
-            <p className="text-xs text-slate-400 font-medium py-3 text-center">No customers match these filters.</p>
+            <p className="text-xs text-slate-400 font-medium py-3 text-center">No customers owe money.</p>
           ) : (
             <div className="space-y-2.5">
               {visibleGroups.map((g) => {
                 const key = groupKey(g);
-                const open = expanded.has(key);
-                const share = totals.totalOutstanding > 0 ? (g.totalOutstanding / totals.totalOutstanding) * 100 : 0;
                 return (
                   <div key={key} className="border border-slate-200 rounded-xl overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => toggle(key)}
-                      className="w-full text-left px-3.5 py-3 bg-slate-50 hover:bg-slate-100/80 transition cursor-pointer"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-                        <div className="flex items-center gap-2 min-w-0">
-                          {open ? <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" /> : <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />}
-                          {g.code !== '-' && (
-                            <span className="font-mono text-[11px] font-bold text-blue-600 bg-white px-1.5 py-0.5 rounded-md border border-slate-200">
-                              {g.code}
-                            </span>
-                          )}
-                          <span className="text-sm font-bold text-slate-900 truncate">{g.name}</span>
-                          <span className="text-[11px] text-slate-500 whitespace-nowrap">
-                            {g.customersOwing} of {g.customerCount} owing • {g.unpaidBills} bills
-                          </span>
-                          {g.overLimitCount > 0 && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
-                              {g.overLimitCount} over limit
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-baseline gap-2">
-                          <span className="text-[11px] text-slate-400">{Math.round(share)}%</span>
-                          <span className="font-mono font-bold text-slate-900 text-sm">{formatMoney(g.totalOutstanding)}</span>
-                        </div>
-                      </div>
-                      <div className="mt-2 pl-6">
-                        <AgingBar aging={g.aging} total={g.totalOutstanding} formatMoney={formatMoney} height={8} />
-                      </div>
-                    </button>
-
-                    {open && (
-                      g.customers.length === 0 ? (
-                        <p className="text-xs text-slate-400 font-medium px-3.5 py-3">No customers on this route owe money.</p>
-                      ) : (
+                    {(
                         <div className="overflow-x-auto">
                           <table className="w-full text-xs min-w-[900px]">
                             <thead>
@@ -487,7 +382,7 @@ export const RouteCustomerOutstandingPanel: React.FC = () => {
                             </tbody>
                             <tfoot>
                               <tr className="bg-slate-50 border-t border-slate-200 font-bold">
-                                <td className="py-2 px-3 text-slate-800" colSpan={2}>Route total</td>
+                                <td className="py-2 px-3 text-slate-800" colSpan={2}>Total</td>
                                 <td className="py-2 px-3 text-right text-slate-800">{g.unpaidBills}</td>
                                 <td colSpan={4} />
                                 <td className="py-2 px-3 text-right font-mono text-slate-900">{formatMoney(g.totalOutstanding)}</td>
@@ -495,7 +390,6 @@ export const RouteCustomerOutstandingPanel: React.FC = () => {
                             </tfoot>
                           </table>
                         </div>
-                      )
                     )}
                   </div>
                 );

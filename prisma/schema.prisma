@@ -75,9 +75,10 @@ model Route {
 
 model Lorry {
   id            String   @id @default(uuid())
-  vehicleNumber String   @unique // e.g. "WP-DA-1024"
-  driverName    String // e.g. "Sunil Perera"
+  vehicleNumber String   @unique // Outlet name, e.g. "Kandy Outlet"
+  driverName    String // Outlet manager, e.g. "Sunil Perera"
   driverPhone   String?
+  address       String? // Outlet address
   routeId       String?
   route         Route?   @relation(fields: [routeId], references: [id])
   status        String   @default("ACTIVE") // ACTIVE, MAINTENANCE

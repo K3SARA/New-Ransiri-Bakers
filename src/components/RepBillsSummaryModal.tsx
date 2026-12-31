@@ -176,9 +176,9 @@ export const RepBillsSummaryModal: React.FC<RepBillsSummaryModalProps> = ({
     setBtSuccess(false);
 
     const summaryData: RepBillsSummaryData = {
-      repName: user?.fullName || 'Sales Rep',
+      repName: user?.fullName || 'Cashier',
       repPhone: user?.phone || undefined,
-      vehicleNumber: lorry?.vehicleNumber || 'Route Lorry',
+      vehicleNumber: lorry?.vehicleNumber || 'Outlet',
       routeName: lorry?.route?.name || lorry?.route?.code || undefined,
       driverName: lorry?.driverName || undefined,
       filterLabel: selectedScope === 'FILTERED' ? activeFilter : 'ALL',
@@ -229,10 +229,10 @@ export const RepBillsSummaryModal: React.FC<RepBillsSummaryModalProps> = ({
             </div>
             <div>
               <h3 className="font-bold text-slate-900 text-xs sm:text-sm">
-                Rep's Bills Summary Slip
+                Cashier's Bills Summary Slip
               </h3>
               <p className="text-[10px] text-slate-400">
-                {lorry?.vehicleNumber || 'Route Lorry'} • {activeBills.length} Bills
+                {lorry?.vehicleNumber || 'Outlet'} • {activeBills.length} Bills
               </p>
             </div>
           </div>
@@ -375,7 +375,7 @@ export const RepBillsSummaryModal: React.FC<RepBillsSummaryModalProps> = ({
             {/* Title */}
             <div className="border-t-2 border-black my-1.5" />
             <div className="text-center font-black text-xs sm:text-[13px] py-0.5 tracking-wider uppercase">
-              *** SALES REP BILLS SUMMARY ***
+              *** OUTLET BILLS SUMMARY ***
             </div>
             <div className="border-t border-black border-dashed my-1.5" />
 
@@ -386,8 +386,8 @@ export const RepBillsSummaryModal: React.FC<RepBillsSummaryModalProps> = ({
                 <span>Time: {currentTimeStr}</span>
               </div>
               <div className="flex justify-between font-bold">
-                <span>Rep: {user?.fullName || 'Sales Rep'}</span>
-                <span>Van: {lorry?.vehicleNumber || 'Route Lorry'}</span>
+                <span>Cashier: {user?.fullName || 'Cashier'}</span>
+                <span>Outlet: {lorry?.vehicleNumber || 'Outlet'}</span>
               </div>
               {dateRangeLabel && (
                 <div className="flex justify-between font-bold text-slate-800">
@@ -395,12 +395,7 @@ export const RepBillsSummaryModal: React.FC<RepBillsSummaryModalProps> = ({
                   <span>({activeBills.length} Bills)</span>
                 </div>
               )}
-              {lorry?.route && (
-                <div className="flex justify-between text-slate-700">
-                  <span>Route: {lorry.route.name || lorry.route.code}</span>
-                  {lorry.driverName && <span>Driver: {lorry.driverName}</span>}
-                </div>
-              )}
+              {lorry?.driverName && <div className="text-slate-700">Manager: {lorry.driverName}</div>}
               {selectedScope === 'FILTERED' && activeFilter !== 'ALL' && (
                 <div className="text-center font-bold text-[11px] py-0.5 text-blue-700">
                   [Filter: {activeFilter} BILLS ONLY]
@@ -444,7 +439,7 @@ export const RepBillsSummaryModal: React.FC<RepBillsSummaryModalProps> = ({
                 <>
                   {totalExpenses > 0 && (
                     <div className="flex justify-between text-xs font-bold text-rose-800">
-                      <span>Less Route Expenses ({routeExpenses.length}):</span>
+                      <span>Less: Outlet Expenses ({routeExpenses.length}):</span>
                       <span>-{formatMoney(totalExpenses)}</span>
                     </div>
                   )}
@@ -586,7 +581,7 @@ export const RepBillsSummaryModal: React.FC<RepBillsSummaryModalProps> = ({
               <>
                 <div className="border-t-2 border-black my-2" />
                 <div className="text-center font-black text-xs sm:text-[12.5px] uppercase tracking-wider pb-1">
-                  ROUTE EXPENSES & FUEL ({routeExpenses.length})
+                  OUTLET EXPENSES ({routeExpenses.length})
                 </div>
                 <div className="border-t border-black border-dashed mb-1.5" />
                 <div className="space-y-1 text-[11.5px] sm:text-xs">
@@ -613,9 +608,9 @@ export const RepBillsSummaryModal: React.FC<RepBillsSummaryModalProps> = ({
               <div className="flex justify-between text-center pt-4">
                 <div className="w-[45%]">
                   <div className="border-b border-black border-dashed mb-1" />
-                  <span className="font-bold block">Sales Rep Sign</span>
+                  <span className="font-bold block">Cashier Sign</span>
                   <span className="text-[8.5px] text-slate-500">
-                    {user?.fullName || 'Sales Rep'}
+                    {user?.fullName || 'Cashier'}
                   </span>
                 </div>
                 <div className="w-[45%]">

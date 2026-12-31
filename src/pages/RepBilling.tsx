@@ -10,31 +10,27 @@ import {
   Plus,
   Trash2,
   Printer,
-  Truck,
+  Store,
   CreditCard,
   LogOut,
   Check,
   RotateCcw,
-  Target,
   Calendar,
-  Award,
   X,
   Flame,
   Receipt,
   ChevronDown,
   ChevronUp,
   RefreshCw,
-  Fuel,
   Percent,
   Tag,
   Wallet,
-  Compass,
   AlertTriangle,
   WifiOff,
   CloudUpload
 } from 'lucide-react';
-import { Customer, Product, Lorry, Order, Route, User, RepTargetProgress, Expense, CustomerPayment, CustomerBilledProduct, BilledProductSourceOrder } from '../types';
-import { CustomerService, LorryService, ProductService, OrderService, AuthService, ExpenseService, RouteService } from '../services/api';
+import { Customer, Product, Lorry, Order, User, Expense, CustomerPayment, CustomerBilledProduct, BilledProductSourceOrder } from '../types';
+import { CustomerService, LorryService, ProductService, OrderService, ExpenseService } from '../services/api';
 import {
   OfflineCache,
   OfflineQueue,
@@ -46,7 +42,6 @@ import {
   buildOptimisticOrder,
   buildOptimisticExpense
 } from '../services/offlineSync';
-import { startRepBackgroundTracking } from '../services/backgroundLocation';
 import { useCurrency } from '../context/CurrencyContext';
 import { CustomerModal } from '../components/CustomerModal';
 import { RepBillsSummaryModal } from '../components/RepBillsSummaryModal';
@@ -183,12 +178,6 @@ export const RepBilling: React.FC<RepBillingProps> = ({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [checkoutSuccessOrder, setCheckoutSuccessOrder] = useState<Order | null>(null);
 
-  // Route chosen by the rep on the phone (defaults to the lorry's assigned route)
-  const routeStorageKey = `sb_rep_selected_route_${user?.id || 'default'}`;
-  const [routes, setRoutes] = useState<Route[]>(() => OfflineCache.load<Route[]>('routes', []));
-  const [selectedRouteId, setSelectedRouteId] = useState<string>(() => {
-    try { return localStorage.getItem(routeStorageKey) || ''; } catch { return ''; }
-  });
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Offline-First & Auto-Sync State
@@ -228,8 +217,8 @@ export const RepBilling: React.FC<RepBillingProps> = ({
   const [repExpenses, setRepExpenses] = useState<Expense[]>([]);
   const [loadingExpenses, setLoadingExpenses] = useState<boolean>(false);
   const [showExpenseModal, setShowExpenseModal] = useState<boolean>(false);
-  const [expenseCategory, setExpenseCategory] = useState<string>('FUEL');
-  const [expenseTitle, setExpenseTitle] = useState<string>('Diesel / Fuel Top-up');
+  const [expenseCategory, setExpenseCategory] = useState<string>('PETTY_CASH');
+  const [expenseTitle, setExpenseTitle] = useState<string>('Cleaning Supplies');
   const [expenseAmount, setExpenseAmount] = useState<string>('');
   const [expensePaidTo, setExpensePaidTo] = useState<string>('');
   const [expenseRef, setExpenseRef] = useState<string>('');
@@ -360,35 +349,6 @@ export const RepBilling: React.FC<RepBillingProps> = ({
     loadFinishedBills(undefined, range);
   };
 
-  // Targets Modal State
-  const [showTargetModal, setShowTargetModal] = useState<boolean>(false);
-  const [targetProgress, setTargetProgress] = useState<RepTargetProgress | null>(null);
-  const [loadingTargets, setLoadingTargets] = useState<boolean>(false);
-
-  const loadTargets = async (lorryIdToUse?: string) => {
-    try {
-      setLoadingTargets(true);
-      const userFromStorage = (() => {
-        try {
-          const s = localStorage.getItem('distributor_auth_user');
-          return s ? JSON.parse(s) : null;
-        } catch {
-          return null;
-        }
-      })();
-      const activeUser = user || userFromStorage;
-      const data = await AuthService.getMyTargets({
-        userId: activeUser?.id,
-        lorryId: lorryIdToUse || selectedLorryId || initialLorryId || activeUser?.lorryId
-      });
-      setTargetProgress(data);
-    } catch (err) {
-      console.error('Failed to load rep targets', err);
-    } finally {
-      setLoadingTargets(false);
-    }
-  };
-
   const loadRepExpenses = async (lorryIdToUse?: string) => {
     try {
       setLoadingExpenses(true);
@@ -412,7 +372,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
       if (isNetworkError(err)) {
         setRepExpenses(OfflineCache.load<Expense[]>('rep_expenses', []));
       } else {
-        console.error('Failed to load rep route expenses', err);
+        console.error('Failed to load cashier outlet expenses', err);
       }
     } finally {
       setLoadingExpenses(false);
@@ -445,7 +405,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
       paymentMethod: 'CASH',
       paidTo: expensePaidTo.trim() || undefined,
       referenceNumber: expenseRef.trim() || undefined,
-      notes: expenseNotes.trim() ? `${expenseNotes.trim()} (Route Rep)` : `Route expense recorded via mobile rep billing`
+      notes: expenseNotes.trim() ? `${expenseNotes.trim()} (Outlet)` : `Outlet expense recorded at the outlet`
     };
 
     try {
@@ -523,7 +483,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
       if (isNetworkError(err)) {
         setRepCollections(OfflineCache.load<CustomerPayment[]>('rep_collections', []).filter((p: any) => !p.billCheque));
       } else {
-        console.error('Failed to load rep collections', err);
+        console.error('Failed to load cashier collections', err);
       }
     } finally {
       setLoadingCollections(false);
@@ -589,7 +549,6 @@ export const RepBilling: React.FC<RepBillingProps> = ({
     if (OfflineQueue.count() === 0) {
       loadData(true);
     }
-    loadTargets();
     loadFinishedBills();
     if (selectedLorryId) {
       loadRepExpenses(selectedLorryId);
@@ -613,7 +572,6 @@ export const RepBilling: React.FC<RepBillingProps> = ({
       if (res.syncedCount > 0) {
         await Promise.all([
           loadData(true),
-          loadTargets(selectedLorryId || undefined),
           loadFinishedBills(selectedLorryId || undefined),
           loadRepExpenses(selectedLorryId || undefined),
           loadRepCollections(selectedLorryId || undefined)
@@ -626,18 +584,9 @@ export const RepBilling: React.FC<RepBillingProps> = ({
 
   useEffect(() => {
     loadData();
-    loadTargets();
     loadFinishedBills();
     loadRepExpenses();
     loadRepCollections();
-
-    // Start background GPS tracking (works even when screen is off or app is closed)
-    if (user?.id) {
-      startRepBackgroundTracking({
-        userId: user.id,
-        lorryId: initialLorryId || user.lorryId
-      });
-    }
 
     const handleOnline = () => {
       setIsOnline(true);
@@ -677,14 +626,11 @@ export const RepBilling: React.FC<RepBillingProps> = ({
     try {
       if (!silent) setLoading(true);
       else setIsRefreshingLive(true);
-      const [custList, prodList, lorryList, routeList] = await Promise.all([
+      const [custList, prodList, lorryList] = await Promise.all([
         CustomerService.getAll(),
         ProductService.getAll(),
-        LorryService.getAll(),
-        RouteService.getAll().catch(() => OfflineCache.load<Route[]>('routes', []))
+        LorryService.getAll()
       ]);
-      OfflineCache.save('routes', routeList);
-      setRoutes(routeList);
 
       const activeProds = prodList.filter(p => !p.isRawMaterial);
       OfflineCache.save('customers', custList);
@@ -697,19 +643,14 @@ export const RepBilling: React.FC<RepBillingProps> = ({
 
       if (initialLorryId && lorryList.some(l => l.id === initialLorryId)) {
         setSelectedLorryId(initialLorryId);
-        loadTargets(initialLorryId);
       } else if (lorryList.length > 0 && !selectedLorryId) {
         setSelectedLorryId(lorryList[0].id);
-        loadTargets(lorryList[0].id);
-      } else {
-        loadTargets();
       }
     } catch (err) {
       if (isNetworkError(err) && !silent) {
         const cachedCusts = OfflineCache.load<Customer[]>('customers', []);
         const cachedProds = OfflineCache.load<Product[]>('products', []);
         const cachedLorries = OfflineCache.load<Lorry[]>('lorries', []);
-        setRoutes(OfflineCache.load<Route[]>('routes', []));
         setCustomers(cachedCusts);
         setProducts(cachedProds);
         setLorries(cachedLorries);
@@ -719,7 +660,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
           setSelectedLorryId(cachedLorries[0].id);
         }
       } else if (!isNetworkError(err)) {
-        console.error('Failed to load rep billing data', err);
+        console.error('Failed to load cashier billing data', err);
       }
     } finally {
       if (!silent) setLoading(false);
@@ -740,9 +681,38 @@ export const RepBilling: React.FC<RepBillingProps> = ({
     return customers.find(c => c.id === selectedCustomerId) || null;
   }, [customers, selectedCustomerId]);
 
+  // Most outlet sales are walk-in cash sales, so a new bill starts on the walk-in customer
+  const walkInCustomer = useMemo(() => customers.find(c => c.code === 'WALK-IN') || null, [customers]);
+  const isWalkIn = !!walkInCustomer && selectedCustomerId === walkInCustomer.id;
+  const chooseWalkIn = () => {
+    if (!walkInCustomer) return;
+    setSelectedCustomerId(walkInCustomer.id);
+    setCurrentStep(cart.length > 0 ? 2 : 3);
+  };
+  const walkInDefaulted = useRef(false);
+  useEffect(() => {
+    if (walkInDefaulted.current || !walkInCustomer) return;
+    walkInDefaulted.current = true;
+    if (!selectedCustomerId && cart.length === 0) {
+      setSelectedCustomerId(walkInCustomer.id);
+      setCurrentStep(3);
+    }
+  }, [walkInCustomer]);
+
   // When customer changes, fetch unpaid bills and apply default customer discount
   useEffect(() => {
-    if (selectedCustomerId) {
+    // Walk-in sales are paid on the spot (cash unless changed); for an account customer the cashier must choose
+    setPaymentMethod(isWalkIn ? 'CASH' : null);
+    setPartialCashReceived('');
+    if (isWalkIn) {
+      setBillDiscountValue('');
+      setBillingMethod('NORMAL');
+      setCustomerUnpaidBills([]);
+      setSettlePrevAmount('');
+      setCollectPrevBill(false);
+      setCustomerBilledProducts([]);
+      setReturnItems([]);
+    } else if (selectedCustomerId) {
       const cust = customers.find(c => c.id === selectedCustomerId);
       if (cust && cust.discountPercentage && cust.discountPercentage > 0) {
         setBillDiscountType('PERCENT');
@@ -858,41 +828,12 @@ export const RepBilling: React.FC<RepBillingProps> = ({
     return Array.from(map.values());
   }, [customerBilledProducts, cart, products]);
 
-  // Active route: the rep's own choice if it still exists, otherwise the lorry's assigned route
-  const activeRouteId = useMemo(() => {
-    if (selectedRouteId && (routes.length === 0 || routes.some(r => r.id === selectedRouteId))) {
-      return selectedRouteId;
-    }
-    return selectedLorry?.routeId || '';
-  }, [selectedRouteId, routes, selectedLorry]);
+  // Registered customers; the walk-in customer has its own button
+  const accountCustomers = useMemo(() => customers.filter(c => c.code !== 'WALK-IN'), [customers]);
 
-  const activeRoute = useMemo(() => {
-    return routes.find(r => r.id === activeRouteId) ||
-      (selectedLorry?.route && selectedLorry.route.id === activeRouteId ? selectedLorry.route : null);
-  }, [routes, activeRouteId, selectedLorry]);
-
-  const handleRouteChange = (routeId: string) => {
-    setSelectedRouteId(routeId);
-    try {
-      if (routeId) localStorage.setItem(routeStorageKey, routeId);
-      else localStorage.removeItem(routeStorageKey);
-    } catch {
-      // ignore storage errors
-    }
-    // The selected customer belongs to the previous route; start fresh on the new one
-    setSelectedCustomerId('');
-    setCustomerSearch('');
-  };
-
-  // Customers on the route the rep selected
-  const routeCustomers = useMemo(() => {
-    if (!activeRouteId) return [];
-    return customers.filter(c => c.routeId === activeRouteId);
-  }, [customers, activeRouteId]);
-
-  // Filtered customers (supports All vs Has Outstanding filter, strictly for this lorry's route)
+  // Filtered customers (supports All vs Has Outstanding filter)
   const filteredCustomers = useMemo(() => {
-    let list = routeCustomers;
+    let list = accountCustomers;
     if (customerFilterTab === 'OUTSTANDING') {
       list = list.filter(c => (c.outstandingBalance || 0) > 0);
     }
@@ -905,11 +846,11 @@ export const RepBilling: React.FC<RepBillingProps> = ({
       (c.companyName && c.companyName.toLowerCase().includes(query)) ||
       (c.deliveryAddress && c.deliveryAddress.toLowerCase().includes(query))
     );
-  }, [routeCustomers, customerFilterTab, customerSearch]);
+  }, [accountCustomers, customerFilterTab, customerSearch]);
 
   const customersWithDebtCount = useMemo(() => {
-    return routeCustomers.filter(c => (c.outstandingBalance || 0) > 0).length;
-  }, [routeCustomers]);
+    return accountCustomers.filter(c => (c.outstandingBalance || 0) > 0).length;
+  }, [accountCustomers]);
 
   // Aggregate metrics for today's debt collections
   const totalRepCollectionsToday = useMemo(() => {
@@ -1334,11 +1275,6 @@ export const RepBilling: React.FC<RepBillingProps> = ({
 
   // Checkout submission
   const handleFinalCheckout = async () => {
-    if (!activeRouteId) {
-      setErrorMessage('Please select a route before billing.');
-      setCurrentStep(1);
-      return;
-    }
     if (!selectedCustomerId) {
       setErrorMessage('Please select a customer first.');
       setCurrentStep(1);
@@ -1352,6 +1288,11 @@ export const RepBilling: React.FC<RepBillingProps> = ({
 
     if (!paymentMethod) {
       setErrorMessage('Please choose the payment method: CASH, PARTIAL, CREDIT or CHEQUE.');
+      return;
+    }
+
+    if (isWalkIn && (paymentMethod === 'PARTIAL' || paymentMethod === 'CREDIT')) {
+      setErrorMessage('Walk-in bills must be fully paid. Choose a registered customer to give credit.');
       return;
     }
 
@@ -1425,7 +1366,6 @@ export const RepBilling: React.FC<RepBillingProps> = ({
         discountPercentage: effectiveBillDiscountPercent,
         notes: notes.trim() || undefined,
         settlePreviousBills: previousBillsPayload,
-        routeId: activeRouteId || undefined,
         repId: user?.id || undefined
       };
 
@@ -1446,7 +1386,6 @@ export const RepBilling: React.FC<RepBillingProps> = ({
         noteBillNumbers([createdOrder.orderNumber, clientOrderNumber]);
         setCheckoutSuccessOrder(createdOrder);
         await Promise.all([
-          loadTargets(selectedLorryId || undefined),
           loadFinishedBills(selectedLorryId || undefined)
         ]);
       } catch (innerErr: any) {
@@ -1527,7 +1466,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
   const handleStartNewBill = () => {
     setCart([]);
     setReturnItems([]);
-    setSelectedCustomerId('');
+    setSelectedCustomerId(walkInCustomer?.id || '');
     setBillingMethod('NORMAL');
     setCustomerUnpaidBills([]);
     setSettlePrevAmount('');
@@ -1535,17 +1474,16 @@ export const RepBilling: React.FC<RepBillingProps> = ({
     setChequeNumber('');
     setBankName('');
     setChequeDate(localYmd());
-    setPaymentMethod(null);
+    setPaymentMethod(walkInCustomer ? 'CASH' : null);
     setPartialCashReceived('');
     setCheckoutSuccessOrder(null);
     setEditingDiscountProductId(null);
     setDiscountInputValue('');
     setBillDiscountValue('');
     setIsReturnsExpanded(false);
-    setCurrentStep(1);
+    setCurrentStep(walkInCustomer ? 3 : 1);
     setCustomerSearch('');
     setItemSearch('');
-    loadTargets(selectedLorryId || undefined);
     loadFinishedBills(selectedLorryId || undefined);
   };
 
@@ -1572,14 +1510,14 @@ export const RepBilling: React.FC<RepBillingProps> = ({
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 py-2.5 flex items-center justify-between shadow-2xs">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-xs shrink-0">
-            <Truck className="w-4 h-4" />
+            <Store className="w-4 h-4" />
           </div>
           <div className="min-w-0">
             <h1 className="text-xs font-bold text-slate-900 truncate">
-              {user?.fullName || 'Route Rep'}
+              {user?.fullName || 'Cashier'}
             </h1>
             <p className="text-[10px] text-slate-500 font-medium truncate">
-              {selectedLorry?.vehicleNumber || 'Route Lorry'} {activeRoute ? `• ${activeRoute.code || activeRoute.name}` : ''}
+              {selectedLorry?.vehicleNumber || 'Outlet'}
             </p>
           </div>
         </div>
@@ -1617,7 +1555,6 @@ export const RepBilling: React.FC<RepBillingProps> = ({
             type="button"
             onClick={() => {
               loadData(true);
-              loadTargets();
               loadFinishedBills();
             }}
             disabled={isRefreshingLive}
@@ -1671,7 +1608,19 @@ export const RepBilling: React.FC<RepBillingProps> = ({
           <span className="text-blue-600 uppercase tracking-wider">
             {stepLabels[currentStep - 1]}
           </span>
-          <span className="font-mono text-slate-400">Step {currentStep} / 5</span>
+          {currentStep > 1 && selectedCustomer ? (
+            <button
+              type="button"
+              onClick={() => setCurrentStep(1)}
+              className="flex items-center gap-1.5 min-w-0 cursor-pointer"
+              title="Change customer"
+            >
+              <span className="text-slate-800 truncate max-w-[180px]">{isWalkIn ? 'Walk-in sale' : selectedCustomer.name}</span>
+              <span className="text-blue-600 underline underline-offset-2 shrink-0">Change</span>
+            </button>
+          ) : (
+            <span className="font-mono text-slate-400">Step {currentStep} / 5</span>
+          )}
         </div>
         <div className="max-w-2xl mx-auto w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
           <div
@@ -1703,74 +1652,25 @@ export const RepBilling: React.FC<RepBillingProps> = ({
         {/* ======================================================== */}
         {currentStep === 1 && (
           <div className="space-y-3">
-            {/* Rep Sales Target Goal Widget */}
-            {user?.monthlyTarget && user.monthlyTarget > 0 ? (
-              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-100 rounded-2xl p-2.5 flex items-center justify-between text-xs shadow-2xs">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
-                    <Target className="w-3.5 h-3.5" />
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-900 block text-[11px]">Monthly Goal</span>
-                    <span className="text-[10px] text-slate-500 font-medium">Daily: {formatMoney(user.dailyTarget || 0)}</span>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <span className="font-mono font-bold text-blue-700 bg-white px-2 py-0.5 rounded-lg shadow-2xs border border-blue-100 text-xs inline-block">
-                    {formatMoney(user.monthlyTarget)}
-                  </span>
-                  {user.targetNewClients ? (
-                    <span className="block text-[9px] text-slate-400 font-medium mt-0.5">Target: {user.targetNewClients} new shops</span>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
+            {/* Walk-in sale: the usual sale at an outlet */}
+            {walkInCustomer && (
+              <button
+                type="button"
+                onClick={() => chooseWalkIn()}
+                className="w-full p-4 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl shadow-sm active:scale-[0.99] transition flex items-center gap-3 text-left cursor-pointer"
+              >
+                <Store className="w-7 h-7 shrink-0" />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-base font-bold leading-tight">Walk-in sale</span>
+                  <span className="block text-xs text-blue-100 mt-0.5">Customer pays now. No name needed.</span>
+                </span>
+                <ArrowRight className="w-5 h-5 shrink-0" />
+              </button>
+            )}
 
-            {/* Route Selector: rep chooses which route's customers to work on */}
-            <label className="flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-200/80 rounded-xl text-xs">
-              <Compass className="w-4 h-4 text-blue-600 shrink-0" />
-              <span className="font-bold text-blue-950 shrink-0">Route:</span>
-              <div className="relative flex-1 min-w-0">
-                <select
-                  value={activeRouteId}
-                  onChange={(e) => handleRouteChange(e.target.value)}
-                  className="w-full appearance-none bg-white border border-blue-200 rounded-lg pl-2.5 pr-7 py-1.5 text-xs font-bold text-blue-950 truncate focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-                  title="Select the route you are working on"
-                >
-                  {!activeRouteId && <option value="">Select a route...</option>}
-                  {routes.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}{r.code ? ` (${r.code})` : ''}{r.id === selectedLorry?.routeId ? ' • Assigned' : ''}
-                    </option>
-                  ))}
-                  {activeRoute && !routes.some((r) => r.id === activeRoute.id) && (
-                    <option value={activeRoute.id}>{activeRoute.name}</option>
-                  )}
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-blue-700 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
-              <span className="text-[11px] font-bold text-blue-700 shrink-0 font-mono">
-                {routeCustomers.length} Shops
-              </span>
-            </label>
+            <p className="text-xs font-bold text-slate-600 pt-1">Or choose a registered customer</p>
 
-            {!activeRouteId ? (
-              <div className="p-6 text-center bg-amber-50 border-2 border-amber-300 rounded-2xl space-y-3 shadow-xs my-2 animate-fadeIn">
-                <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
-                  <Compass className="w-6 h-6 stroke-[2.5]" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-amber-950">Select a Route</h3>
-                  <p className="text-xs text-amber-800 mt-1 max-w-md mx-auto">
-                    {routes.length > 0
-                      ? 'Choose the route you are working on today from the Route menu above to see its customers.'
-                      : 'No routes are available yet. Please ask an administrator to create routes.'}
-                  </p>
-                </div>
-              </div>
-            ) : (
               <>
-
                 {/* Ultra-Clean Quick Direct Actions Hub for Reps */}
                 <div className="grid grid-cols-2 gap-2 sm:gap-3">
                   {/* Direct Outstand Collect Card */}
@@ -1838,7 +1738,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                       type="text"
                       value={customerSearch}
                       onChange={e => setCustomerSearch(e.target.value)}
-                      placeholder={`Search customer on ${activeRoute?.name || 'route'}...`}
+                      placeholder="Search customer..."
                       className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-2xs"
                     />
                     {customerSearch && (
@@ -1856,7 +1756,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                     type="button"
                     onClick={() => setShowAddCustomerModal(true)}
                     className="px-3 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-2xs transition shrink-0 cursor-pointer"
-                    title={`Add New Customer to ${activeRoute?.name || 'this route'}`}
+                    title="Add New Customer"
                   >
                     <Plus className="w-4 h-4 stroke-[3]" />
                     <span className="hidden sm:inline">Add Customer</span>
@@ -1874,9 +1774,9 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    <span>All Shops</span>
+                    <span>All Customers</span>
                     <span className="px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-700 text-[10px] font-mono">
-                      {routeCustomers.length}
+                      {accountCustomers.length}
                     </span>
                   </button>
                   <button
@@ -1909,11 +1809,11 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                       <Users className="w-5 h-5" />
                     </div>
                     <div>
-                      <p className="text-xs font-bold text-slate-800">No customer found on this route</p>
+                      <p className="text-xs font-bold text-slate-800">No customer found</p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
                         {customerSearch
-                          ? `No customer matches "${customerSearch}" on ${activeRoute?.name || 'this route'}`
-                          : `No customers registered for ${activeRoute?.name || 'this route'}.`}
+                          ? `No customer matches "${customerSearch}"`
+                          : 'No registered customers yet.'}
                       </p>
                     </div>
                     <button
@@ -1922,7 +1822,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                       className="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
                     >
                       <Plus className="w-4 h-4 stroke-[3]" />
-                      <span>Register Customer to this Route</span>
+                      <span>Register Customer</span>
                     </button>
                   </div>
                 )}
@@ -2018,7 +1918,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
             </div>
 
             {/* Selected Customer Action Panel: pinned just above the bottom nav so it is always visible on phones */}
-            {selectedCustomer && (
+            {selectedCustomer && !isWalkIn && (
               <div
                 className="sticky z-20 p-2.5 bg-white border border-blue-200 rounded-xl space-y-2 shadow-[0_-6px_20px_rgba(15,23,42,0.12)] animate-in fade-in"
                 style={{ bottom: bottomNavHeight + 6 }}
@@ -2135,7 +2035,6 @@ export const RepBilling: React.FC<RepBillingProps> = ({
               </div>
             )}
           </>
-        )}
       </div>
     )}
 
@@ -2173,7 +2072,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                     <ShoppingBag className="w-3.5 h-3.5" />
                   </div>
                   <div>
-                    <h3 className="text-xs font-bold text-slate-900">Fresh Delivery Products</h3>
+                    <h3 className="text-xs font-bold text-slate-900">Fresh Products</h3>
                     <p className="text-[10px] text-slate-500 font-medium">Billed to customer</p>
                   </div>
                 </div>
@@ -2792,10 +2691,10 @@ export const RepBilling: React.FC<RepBillingProps> = ({
           <div className="space-y-3">
             {availableBrands.length === 0 ? (
               <div className="p-8 bg-white border border-dashed border-slate-200 rounded-2xl text-center space-y-1.5">
-                <Truck className="w-8 h-8 text-slate-300 mx-auto" />
-                <p className="text-xs font-bold text-slate-700">No Loaded Stock in Lorry</p>
+                <Store className="w-8 h-8 text-slate-300 mx-auto" />
+                <p className="text-xs font-bold text-slate-700">No Stock at This Outlet</p>
                 <p className="text-[11px] text-slate-400">
-                  No items are currently loaded on {selectedLorry?.vehicleNumber || 'this lorry'}. Please load stock from Admin → Morning Lorry Load.
+                  No items are currently loaded on {selectedLorry?.vehicleNumber || 'this outlet'}. Ask the office to send stock: Admin → Send Stock to Outlets.
                 </p>
               </div>
             ) : (
@@ -3066,7 +2965,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
             {cart.length > 0 ? (
               <div className="p-3 bg-slate-200/80 border border-slate-300 rounded-xl space-y-2">
                 <div className="text-[10px] font-bold text-slate-600 uppercase pb-1 border-b border-slate-300/80 flex justify-between">
-                  <span>Fresh Delivery Items ({cart.length})</span>
+                  <span>Fresh Items ({cart.length})</span>
                   <span>Price</span>
                 </div>
 
@@ -3101,7 +3000,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
               </div>
             ) : (
               <div className="p-2.5 bg-slate-200/70 border border-slate-300 rounded-xl text-center text-xs text-slate-600 font-medium">
-                No delivery items (Customer Return / Stale Bread Bill)
+                No items (Customer Return / Stale Bread Bill)
               </div>
             )}
 
@@ -3134,8 +3033,8 @@ export const RepBilling: React.FC<RepBillingProps> = ({
             {/* Payment Method Selector — Ultra Clean Segmented Control */}
             <div className="space-y-2">
               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Payment Method</label>
-              <div className="grid grid-cols-4 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/70">
-                {(['CASH', 'PARTIAL', 'CREDIT', 'CHEQUE'] as const).map(m => {
+              <div className={`grid ${isWalkIn ? 'grid-cols-2' : 'grid-cols-4'} gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/70`}>
+                {(isWalkIn ? (['CASH', 'CHEQUE'] as const) : (['CASH', 'PARTIAL', 'CREDIT', 'CHEQUE'] as const)).map(m => {
                   const isActive = paymentMethod === m;
                   const activeClass =
                     m === 'CASH'
@@ -3298,7 +3197,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                   </>
                 )}
                 <div className="flex justify-between text-slate-700 font-semibold">
-                  <span>Net Delivery Subtotal:</span>
+                  <span>Net Subtotal:</span>
                   <span className="font-mono font-bold text-slate-900">{formatMoney(cartSubtotal)}</span>
                 </div>
                 {billDiscountAmount > 0 && (
@@ -3491,173 +3390,6 @@ export const RepBilling: React.FC<RepBillingProps> = ({
         </div>
       )}
 
-      {/* REP TARGETS & GOALS MODAL POPUP */}
-      {showTargetModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
-          <div className="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl border border-slate-100 space-y-4 my-8">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white flex items-center justify-center shadow-2xs">
-                  <Target className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-900 text-sm">
-                    Sales Targets & Performance
-                  </h3>
-                  <p className="text-[11px] text-slate-400">
-                    {targetProgress?.repName || user?.fullName || 'Sales Rep'} • {selectedLorry?.vehicleNumber || 'Route Van'}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowTargetModal(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {loadingTargets && !targetProgress ? (
-              <div className="py-8 text-center text-xs text-slate-400">
-                <div className="w-5 h-5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-                Calculating performance...
-              </div>
-            ) : (
-              <div className="space-y-3.5">
-                {/* 1. TODAY'S DAILY TARGET CARD */}
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50/70 to-orange-50/50 border border-amber-200/80 space-y-2.5 shadow-2xs">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <Flame className="w-4 h-4 text-amber-600" />
-                      <span className="font-bold text-xs text-amber-950 uppercase tracking-wider">
-                        Today's Target
-                      </span>
-                    </div>
-                    <span className="text-xs font-mono font-bold text-amber-900 bg-white px-2 py-0.5 rounded-lg border border-amber-200 shadow-2xs">
-                      Goal: {formatMoney(targetProgress?.dailyTarget || 0)}
-                    </span>
-                  </div>
-
-                  {/* Daily Progress Bar */}
-                  <div className="space-y-1">
-                    <div className="w-full bg-amber-200/70 rounded-full h-2.5 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          (targetProgress?.dailyPercentage || 0) >= 100
-                            ? 'bg-emerald-500'
-                            : 'bg-gradient-to-r from-amber-500 to-orange-500'
-                        }`}
-                        style={{ width: `${Math.min(100, targetProgress?.dailyPercentage || 0)}%` }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
-                      <span>
-                        Achieved Today: <strong className="text-slate-900">{formatMoney(targetProgress?.achievedToday || 0)}</strong>
-                        {(targetProgress?.todayReturnsDeducted ?? 0) > 0 && (
-                          <span className="ml-1.5 text-[10px] font-mono text-amber-700">
-                            (-{formatMoney(targetProgress?.todayReturnsDeducted || 0)} ret)
-                          </span>
-                        )}
-                      </span>
-                      <span className={(targetProgress?.dailyPercentage || 0) >= 100 ? 'text-emerald-700 font-bold' : 'text-amber-800 font-bold'}>
-                        {targetProgress?.dailyPercentage || 0}%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Daily Sub-stats */}
-                  <div className="pt-2 border-t border-amber-200/60 flex items-center justify-between text-[11px] text-slate-500">
-                    <span>Today's Bills: <strong className="text-slate-800">{targetProgress?.todayBillsCount || 0}</strong></span>
-                    {(targetProgress?.dailyRemaining || 0) > 0 ? (
-                      <span className="text-amber-700 font-medium">To Goal: <strong>{formatMoney(targetProgress?.dailyRemaining || 0)}</strong></span>
-                    ) : (
-                      <span className="text-emerald-700 font-bold flex items-center gap-1">
-                        <Check className="w-3 h-3 text-emerald-600" /> Target Reached!
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 2. MONTHLY TARGET CARD */}
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50/70 to-blue-50/50 border border-indigo-200/80 space-y-2.5 shadow-2xs">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <Calendar className="w-4 h-4 text-indigo-600" />
-                      <span className="font-bold text-xs text-indigo-950 uppercase tracking-wider">
-                        Monthly Target
-                      </span>
-                    </div>
-                    <span className="text-xs font-mono font-bold text-indigo-900 bg-white px-2 py-0.5 rounded-lg border border-indigo-200 shadow-2xs">
-                      Goal: {formatMoney(targetProgress?.monthlyTarget || 0)}
-                    </span>
-                  </div>
-
-                  {/* Monthly Progress Bar */}
-                  <div className="space-y-1">
-                    <div className="w-full bg-indigo-200/70 rounded-full h-2.5 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          (targetProgress?.monthlyPercentage || 0) >= 100
-                            ? 'bg-emerald-500'
-                            : (targetProgress?.monthlyPercentage || 0) >= 50
-                            ? 'bg-indigo-600'
-                            : 'bg-blue-500'
-                        }`}
-                        style={{ width: `${Math.min(100, targetProgress?.monthlyPercentage || 0)}%` }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
-                      <span>
-                        Billed This Month: <strong className="text-slate-900">{formatMoney(targetProgress?.achievedMonth || 0)}</strong>
-                      </span>
-                      <span className={(targetProgress?.monthlyPercentage || 0) >= 100 ? 'text-emerald-700 font-bold' : 'text-indigo-800 font-bold'}>
-                        {targetProgress?.monthlyPercentage || 0}%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Monthly Sub-stats */}
-                  <div className="pt-2 border-t border-indigo-200/60 flex items-center justify-between text-[11px] text-slate-500">
-                    <span>Month Invoices: <strong className="text-slate-800">{targetProgress?.monthBillsCount || 0}</strong></span>
-                    {(targetProgress?.monthlyRemaining || 0) > 0 ? (
-                      <span className="text-indigo-700 font-medium">To Goal: <strong>{formatMoney(targetProgress?.monthlyRemaining || 0)}</strong></span>
-                    ) : (
-                      <span className="text-emerald-700 font-bold flex items-center gap-1">
-                        <Award className="w-3.5 h-3.5 text-emerald-600" /> Target Smashed!
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 3. NEW CLIENTS TARGET (IF CONFIGURED) */}
-                {Boolean(targetProgress?.targetNewClients && targetProgress.targetNewClients > 0) && (
-                  <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <Users className="w-4 h-4 text-blue-600" />
-                      <span className="font-semibold text-slate-700">New Retail Outlets Target</span>
-                    </div>
-                    <span className="font-bold text-slate-900 bg-white px-2 py-0.5 rounded-lg border border-slate-200 font-mono text-[11px]">
-                      {targetProgress?.targetNewClients} shops / month
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setShowTargetModal(false)}
-              className="w-full py-2.5 bg-slate-900 hover:bg-black text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs"
-            >
-              Close & Return to Billing
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* RECORD CUSTOMER RETURN / DAMAGE MODAL */}
       {showAddReturnModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
@@ -3719,7 +3451,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                   <div className="p-2.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                        Deducts From Billed Rep
+                        Deducts From Billed Cashier
                       </span>
                       <span className="text-[10px] font-semibold text-slate-400">
                         {sources.length === 1 ? 'Auto-matched' : `${sources.length} bills`}
@@ -3861,7 +3593,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                     'Crushed / Damaged',
                     'Mold / Spoilage',
                     'Overstock Return',
-                    'Wrong Item Delivered'
+                    'Wrong Item Given'
                   ].map(reason => (
                     <button
                       key={reason}
@@ -3931,12 +3663,12 @@ export const RepBilling: React.FC<RepBillingProps> = ({
             <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold shrink-0">
-                  <Fuel className="w-5 h-5 stroke-[2.5]" />
+                  <Receipt className="w-5 h-5 stroke-[2.5]" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">Route Running Expenses</h3>
+                  <h3 className="text-sm font-bold text-slate-900">Outlet Expenses</h3>
                   <p className="text-[11px] text-slate-500 font-medium">
-                    {selectedLorry?.vehicleNumber || 'Route Lorry'} • Live Wired to Admin Ledger
+                    {selectedLorry?.vehicleNumber || 'Outlet'} • Live Wired to Admin Ledger
                   </p>
                 </div>
               </div>
@@ -3955,7 +3687,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
               <div className="p-3.5 bg-slate-900 text-white rounded-2xl flex items-center justify-between shadow-xs">
                 <div>
                   <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
-                    Today's Route Expenses
+                    Today's Outlet Expenses
                   </span>
                   <span className="font-mono text-xl font-bold text-amber-400">
                     {formatMoney(totalRepExpensesToday)}
@@ -3987,7 +3719,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                     <Plus className="w-3.5 h-3.5 text-blue-600 stroke-[3]" />
-                    Record New Route Expense
+                    Record New Outlet Expense
                   </span>
                   <span className="text-[10px] text-slate-400 font-mono">Deducted from Cash</span>
                 </div>
@@ -3999,10 +3731,12 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
                     {[
-                      { id: 'FUEL', label: '⛽ Fuel / Diesel', defaultTitle: 'Diesel / Fuel Top-up' },
-                      { id: 'VEHICLE_MAINTENANCE', label: '🔧 Vehicle / Puncture', defaultTitle: 'Puncture / Vehicle Repair' },
-                      { id: 'DRIVER_ALLOWANCE', label: '🍛 Food / Allowance', defaultTitle: 'Driver & Helper Food Allowance' },
-                      { id: 'OTHER', label: '🛣️ Toll / Other', defaultTitle: 'Highway Toll / Parking' }
+                      { id: 'PETTY_CASH', label: '🧹 Small shop expense', defaultTitle: 'Cleaning Supplies' },
+                      { id: 'VEHICLE_MAINTENANCE', label: '🔧 Repairs', defaultTitle: 'Equipment Repair' },
+                      { id: 'DRIVER_ALLOWANCE', label: '🍛 Food / Allowance', defaultTitle: 'Staff Food Allowance' },
+                      { id: 'UTILITIES', label: '💡 Water / Electricity', defaultTitle: 'Electricity Bill' },
+                      { id: 'PACKAGING', label: '🛍️ Bags / Packaging', defaultTitle: 'Shopping Bags' },
+                      { id: 'OTHER', label: 'Other', defaultTitle: 'Other Outlet Expense' }
                     ].map(cat => (
                       <button
                         key={cat.id}
@@ -4069,12 +3803,12 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                   </label>
                   <div className="flex flex-wrap gap-1 mb-1.5">
                     {[
-                      'Diesel / Fuel Top-up',
-                      'Lorry Puncture Repair',
-                      'Engine Oil / Coolant',
-                      'Highway Toll / Expressway',
-                      'Driver & Helper Lunch',
-                      'Police Inspection / Fine'
+                      'Cleaning Supplies',
+                      'Shopping Bags',
+                      'Electricity Bill',
+                      'Water Bill',
+                      'Staff Lunch',
+                      'Equipment Repair'
                     ].map(preset => (
                       <button
                         key={preset}
@@ -4094,7 +3828,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                     type="text"
                     value={expenseTitle}
                     onChange={(e) => setExpenseTitle(e.target.value)}
-                    placeholder="e.g. Diesel for journey"
+                    placeholder="e.g. Cleaning supplies"
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -4138,7 +3872,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                   ) : (
                     <>
                       <Check className="w-3.5 h-3.5 stroke-[3]" />
-                      <span>Record Route Expense</span>
+                      <span>Record Outlet Expense</span>
                     </>
                   )}
                 </button>
@@ -4157,7 +3891,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
 
                 {repExpenses.length === 0 ? (
                   <div className="p-4 text-center bg-slate-50 border border-dashed border-slate-200 rounded-xl text-slate-400 text-xs">
-                    No route expenses recorded today for {selectedLorry?.vehicleNumber || 'this vehicle'}.
+                    No outlet expenses recorded today for {selectedLorry?.vehicleNumber || 'this outlet'}.
                   </div>
                 ) : (
                   <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
@@ -4232,7 +3966,6 @@ export const RepBilling: React.FC<RepBillingProps> = ({
         customer={null}
         isOpen={showAddCustomerModal}
         onClose={() => setShowAddCustomerModal(false)}
-        defaultRouteId={activeRouteId || user?.lorry?.routeId || undefined}
         onSaved={async (newCust) => {
           try {
             const updatedList = await CustomerService.getAll();
@@ -4241,7 +3974,6 @@ export const RepBilling: React.FC<RepBillingProps> = ({
               setSelectedCustomerId(newCust.id);
               setCustomerSearch('');
             }
-            loadTargets();
           } catch (e) {
             console.error('Failed to reload customers', e);
           }
@@ -4263,7 +3995,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                     Finished Sales Bills
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    {selectedLorry?.vehicleNumber || 'Route Lorry'} • {filteredFinishedBills.length} Bills ({billsDateRangeLabel})
+                    {selectedLorry?.vehicleNumber || 'Outlet'} • {filteredFinishedBills.length} Bills ({billsDateRangeLabel})
                   </p>
                 </div>
               </div>
@@ -4327,10 +4059,10 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                 <div className="p-2.5 rounded-xl bg-amber-50/90 border border-amber-200/90 flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
                     <div className="w-6 h-6 rounded-lg bg-amber-200/60 text-amber-800 flex items-center justify-center font-bold shrink-0">
-                      <Fuel className="w-3.5 h-3.5" />
+                      <Receipt className="w-3.5 h-3.5" />
                     </div>
                     <div>
-                      <span className="font-bold text-amber-950">Route Expenses Deducted:</span>
+                      <span className="font-bold text-amber-950">Outlet Expenses Deducted:</span>
                       <span className="text-[10px] text-amber-700 ml-1">({repExpenses.length} vouchers wired to Admin)</span>
                     </div>
                   </div>
@@ -4710,36 +4442,9 @@ export const RepBilling: React.FC<RepBillingProps> = ({
         </div>
       )}
 
-      {/* PERSISTENT BOTTOM NAVIGATION DOCK (TARGETS, BILLS, COLLECTIONS, EXPENSES) */}
+      {/* PERSISTENT BOTTOM NAVIGATION DOCK (BILLS, COLLECTIONS, EXPENSES) */}
       <nav ref={bottomNavRef} className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-2 sm:px-3 py-2 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] print:hidden">
-        <div className="max-w-lg mx-auto grid grid-cols-4 gap-1.5 sm:gap-2">
-          {/* 1. Daily Sales Target */}
-          <button
-            type="button"
-            onClick={() => {
-              loadTargets();
-              setShowTargetModal(true);
-            }}
-            className="flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl bg-indigo-50/70 hover:bg-indigo-100/70 text-indigo-900 border border-indigo-200/60 transition shadow-2xs active:scale-95 cursor-pointer"
-            title="Daily & Monthly Sales Target Progress"
-          >
-            <div className="flex items-center gap-1">
-              <Target className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-              <span className={`text-[10px] font-mono font-black px-1.5 py-0.2 rounded-full ${
-                (targetProgress?.dailyPercentage || 0) >= 100
-                  ? 'bg-emerald-600 text-white'
-                  : (targetProgress?.dailyPercentage || 0) > 0
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-200 text-slate-700'
-              }`}>
-                {targetProgress?.dailyPercentage ?? 0}%
-              </span>
-            </div>
-            <span className="text-[10px] font-bold text-indigo-800 tracking-tight mt-0.5">
-              Target
-            </span>
-          </button>
-
+        <div className="max-w-lg mx-auto grid grid-cols-3 gap-1.5 sm:gap-2">
           {/* 2. Finished Bills History */}
           <button
             type="button"
@@ -4798,10 +4503,10 @@ export const RepBilling: React.FC<RepBillingProps> = ({
               setShowExpenseModal(true);
             }}
             className="flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl bg-amber-50/70 hover:bg-amber-100/70 text-amber-950 border border-amber-200/60 transition shadow-2xs active:scale-95 cursor-pointer"
-            title="Record Route Fuel & Running Expenses (Wired to Admin)"
+            title="Record Outlet Expenses"
           >
             <div className="flex items-center gap-1">
-              <Fuel className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <Receipt className="w-3.5 h-3.5 text-amber-600 shrink-0" />
               {totalRepExpensesToday > 0 ? (
                 <span className="bg-amber-600 text-white text-[9px] font-mono font-bold px-1 py-0.2 rounded-full truncate max-w-[65px]">
                   {formatMoney(totalRepExpensesToday)}
@@ -4832,7 +4537,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
                     Today's Debt Collections
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    {selectedLorry?.vehicleNumber || 'Route Lorry'} • {repCollections.length} Payment Receipts
+                    {selectedLorry?.vehicleNumber || 'Outlet'} • {repCollections.length} Payment Receipts
                   </p>
                 </div>
               </div>
@@ -5005,7 +4710,7 @@ export const RepBilling: React.FC<RepBillingProps> = ({
       <CustomerPaymentModal
         isOpen={showCollectModal}
         customer={collectingCustomer}
-        availableCustomers={routeCustomers}
+        availableCustomers={accountCustomers}
         onClose={() => {
           setShowCollectModal(false);
           setCollectingCustomer(null);
@@ -5029,11 +4734,10 @@ export const RepBilling: React.FC<RepBillingProps> = ({
           setDirectReturnCustomer(null);
         }}
         customer={directReturnCustomer}
-        availableCustomers={routeCustomers}
+        availableCustomers={accountCustomers}
         products={products}
         lorryId={selectedLorryId || user?.lorryId || ''}
         lorry={selectedLorry}
-        routeId={activeRouteId || undefined}
         repId={user?.id}
         onReturnRecorded={handleDirectReturnRecorded}
       />

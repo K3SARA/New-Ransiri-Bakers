@@ -2,10 +2,10 @@
  * In-app assistant (admins only), fully built in: no AI service, no API key, no running cost.
  *
  * It understands set kinds of questions by their words: how to use the app (from the built-in help
- * guide below) and live figures (sales, item-wise sales, sales by rep/lorry/route/customer, customer
+ * guide below) and live figures (sales, item-wise sales, sales by cashier/outlet/customer, customer
  * balances, lorries and gate passes, stock, bills, expenses, cheques, profit, period comparisons, daily and
- * monthly trends, rep targets, settlements, returns, collections, slow and inactive customers/products).
- * Dates ("today", "last month", "1/12 to 15/12") and names of lorries, reps, routes, customers and products
+ * monthly trends, settlements, returns, collections, slow and inactive customers/products).
+ * Dates ("today", "last month", "1/12 to 15/12") and names of outlets, cashiers, customers and products
  * are picked out of the question. Spelling mistakes, short forms and common Singlish words are understood,
  * and several questions can be asked in one message. Anything else gets "I don't understand" with ideas.
  */
@@ -34,9 +34,9 @@ export const DEFAULT_SUGGESTIONS = [
   'Profit this month',
   'Top 10 products this month',
   'Which customers owe the most?',
-  "What's on each lorry now?",
+  "What's at each outlet now?",
   'Settlement shortages this week',
-  'How do I settle a lorry?'
+  'How do I settle an outlet?'
 ];
 
 // ---------------------------------------------------------------------------
@@ -89,6 +89,7 @@ const VOCAB = new Set(('sales sale sold sell selling revenue income turnover tod
   'january february march april june july august september october november december ' +
   // common words that must never be "corrected" into another
   'settle where there about given units price prices value count store stores shops checks owing debts money spent spend ' +
+  'outlet outlets cashier cashiers manager managers shop branch branches spoiled ' +
   'trips driver drivers status worst biggest largest number numbers carried unload loaded loading during since until ' +
   'before after every average details detail please thanks hello morning evening night could would should right wrong ' +
   'today yesterday first second third people their these those other others things doing being going really').split(' '));
@@ -218,7 +219,7 @@ interface Keyed { ent: Ent; words: Array<{ k: string; w: number }>; compacts: Ar
 
 // Words never used on their own to recognise a name (too common, or words of the questions themselves)
 const NOT_A_NAME = new Set(('stores store centre center super mart shop shops trade traders trading grocery mini the and enterprises enterprise ' +
-  'food foods city town road new pack packet packets loose route routes lorry lorries rep reps customer customers product products sales sale ' +
+  'outlet outlets cashier cashiers manager branch bakery bakers bakes bread food foods city town road new pack packet packets loose route routes lorry lorries rep reps customer customers product products sales sale ' +
   'stock bill bills cash credit today month week year total balance balances expense expenses top best fuel cheque cheques sold sell item items ' +
   'unit units with from this that last what which show list much many left owe owes owing outstanding warehouse free issue issues return returns ' +
   'damage good fresh large small medium special mixed plain sweet milk').split(' '));
@@ -227,10 +228,9 @@ let entityCache: { at: number; list: Keyed[]; words: Set<string> } | null = null
 
 async function loadEntities(prisma: any): Promise<{ list: Keyed[]; words: Set<string> }> {
   if (entityCache && Date.now() - entityCache.at < 60_000) return entityCache;
-  const [lorries, reps, routes, customers, products] = await Promise.all([
+  const [lorries, reps, customers, products] = await Promise.all([
     prisma.lorry.findMany({ select: { id: true, vehicleNumber: true, driverName: true } }),
     prisma.user.findMany({ where: { role: 'REP' }, select: { id: true, fullName: true, username: true } }),
-    prisma.route.findMany({ select: { id: true, name: true, code: true } }),
     prisma.customer.findMany({ select: { id: true, name: true, code: true } }),
     prisma.product.findMany({ select: { id: true, name: true, sku: true } })
   ]);
@@ -245,9 +245,8 @@ async function loadEntities(prisma: any): Promise<{ list: Keyed[]; words: Set<st
     }
     list.push({ ent, words, compacts: compacts.map(c => compact(c)).filter(c => c.length >= 4).map(k => ({ k, w: 20 + k.length })) });
   };
-  for (const l of lorries) add({ kind: 'lorry', id: l.id, name: l.vehicleNumber }, [], [], [l.vehicleNumber]);
+  for (const l of lorries) add({ kind: 'lorry', id: l.id, name: l.vehicleNumber }, [l.vehicleNumber], [l.vehicleNumber], [l.vehicleNumber]);
   for (const u of reps) add({ kind: 'rep', id: u.id, name: u.fullName }, [u.fullName, u.username], [u.fullName]);
-  for (const r of routes) add({ kind: 'route', id: r.id, name: r.name }, [r.name], [r.name], [r.code]);
   for (const c of customers) add({ kind: 'customer', id: c.id, name: c.name }, [c.name], [c.name], [c.code]);
   for (const p of products) add({ kind: 'product', id: p.id, name: p.name }, [p.name], [p.name], [p.sku]);
   const words = new Set<string>();
@@ -263,7 +262,7 @@ export function matchEntities(text: string, list: Keyed[]): Found {
   const qc = compact(text);
   const tokens = qn.trim().split(' ').filter(t => t.length >= 5 && !VOCAB.has(t) && !NOT_A_NAME.has(t));
   const digits: string[] = text.match(/\b\d{3,5}\b/g) || [];
-  const lorryWord = /\b(lorry|lorries|vehicle|van|truck)\b/i.test(text);
+  const lorryWord = /\b(outlets?|shop|branch|lorry|lorries|vehicle|van|truck)\b/i.test(text);
   const best: Partial<Record<Kind, { w: number; ents: Ent[] }>> = {};
   for (const item of list) {
     let w = 0;
@@ -301,68 +300,69 @@ interface HelpTopic { title: string; keys: string[]; answer: string }
 
 export const HELP: HelpTopic[] = [
   {
-    title: 'Load a lorry (gate pass)',
-    keys: ['load', 'loading', 'morning load', 'gate pass', 'dispatch', 'load lorry', 'top up', 'topup', 'add stock to lorry'],
-    answer: `Loading a lorry (Morning Lorry Load, Step 2):
-- Open Morning Lorry Load, pick the lorry, add the products and quantities (Kg and Litre items can take decimals like 1.5), then press Load.
-- The stock leaves the warehouse and goes onto the lorry. The first loading opens the trip's gate pass.
-- Loading again before settlement adds to the same gate pass (a top-up); the button shows "Add to Gate Pass ...".
+    title: 'Send stock to an outlet (gate pass)',
+    keys: ['send stock', 'load', 'loading', 'morning load', 'gate pass', 'dispatch', 'load lorry', 'top up', 'topup', 'add stock to lorry'],
+    answer: `Sending stock to an outlet (Send Stock to Outlets, Step 2):
+- Open Send Stock to Outlets, pick the outlet, add the products and quantities (Kg and Litre items can take decimals like 1.5), then save.
+- The stock leaves the warehouse and goes to the outlet. The first one opens the day's gate pass.
+- Sending more before the day is closed adds to the same gate pass (a top-up); the button shows "Add to Gate Pass ...".
 - Print the gate pass from the loading screen (normal or Bluetooth printer).`
   },
   {
-    title: 'Full settlement (unload the lorry)',
-    keys: ['settle', 'settlement', 'day end', 'end of day', 'unload', 'reconcile', 'reconciliation', 'close lorry', 'close the trip', 'return stock'],
-    answer: `Full settlement (Day Settlement, Step 4):
-- Open Day Settlement, pick the lorry and keep "Full settlement (unload)" selected.
+    title: 'Send all stock back (closing an outlet)',
+    keys: ['full settlement', 'send all stock back', 'send everything back', 'close outlet', 'closing an outlet', 'empty outlet', 'unload', 'full count'],
+    answer: `Sending all stock back (Day Settlement, Step 4). Use this only to empty an outlet:
+- Open Day Settlement, pick the outlet and choose "Send all stock back".
 - For each product, enter what actually came back (Actual Returned). Unsold free units have their own "+ Free" box. Any shortage shows in red.
-- Add route expenses (fuel, meals) with "Add Route Slip" if needed; they reduce the expected cash.
-- Enter the driver's cash handover and press "Complete Settlement & Return Stock".
-- Unsold stock goes back to the warehouse, the gate pass closes, and the lorry is at 0. The next loading opens a new gate pass.
-Make sure the rep's phone has sent all its bills first.`
+- Add outlet expenses (electricity, meals) with "Add Expense" if needed; they reduce the expected cash.
+- Enter the manager's cash handover and press "Complete Settlement & Return Stock".
+- Unsold stock goes back to the warehouse, the gate pass closes, and the outlet is at 0. Sending stock again opens a new gate pass.
+Make sure the cashier's device has sent all its bills first.`
   },
   {
-    title: 'Cash-only settlement (stock stays on the lorry)',
-    keys: ['cash only', 'cash-only', 'without unloading', 'without unload', 'stay on lorry', 'stays on lorry', 'keep stock', 'keep the stock', 'carried over', 'carry over', 'carried', 'cash handover only', 'only cash'],
-    answer: `Cash-only settlement:
-- In Day Settlement pick the lorry and choose "Cash only (stock stays on lorry)".
-- Enter only the driver's cash handover and press "Settle Cash Only".
-- The gate pass closes with its sales and cash. The items stay on the lorry and a new gate pass opens at once with them as "Carried over". Nothing goes back to the warehouse.
-- Later loadings add to the new gate pass. The next Full settlement counts everything, carried items included.
-Make sure the rep's phone has sent all its bills first.`
+    title: 'Day end: settle an outlet',
+    keys: ['settle', 'settlement', 'day end', 'end of day', 'close the day', 'reconcile', 'reconciliation', 'close lorry', 'handover', 'cash only', 'cash-only', 'without unloading', 'without unload', 'stay on lorry', 'stays on lorry', 'keep stock', 'keep the stock', 'carried over', 'carry over', 'carried', 'cash handover only', 'only cash'],
+    answer: `Closing the day for an outlet (Day Settlement, Step 4):
+- Pick the outlet. "Normal day end" is already selected.
+- If anything spoiled or is going back, press "Return / Spoiled Stock" first and enter it.
+- Add outlet expenses with "Add Expense"; they reduce the expected cash.
+- Enter the cash handed over and press "Close Day & Take Cash".
+- Unsold stock stays at the outlet and a new gate pass opens with it as "Carried over".
+Make sure the cashier's device has sent all its bills first.`
   },
   {
     title: 'Enter a bill in the office',
     keys: ['office bill', 'bill entry', 'enter bill', 'paper bill', 'make a bill', 'create bill', 'new bill', 'add bill', 'counter bill', 'invoice'],
     answer: `Office Bill Entry (Step 3):
-- Pick the lorry (or counter sale), the customer and the paper bill number if there is one.
+- Pick the outlet (or counter sale), the customer and the paper bill number if there is one.
 - Add items and free issues, any returns (Good/Resale or Damage), the discount and the payment: Cash, Credit, Partial or Cheque.
-- Save. Stock comes off the lorry, the customer's balance and the trip's figures update.`
+- Save. Stock comes off the outlet, the customer's balance and the day's figures update.`
   },
   {
     title: 'Edit a bill / change cash and credit',
     keys: ['edit bill', 'change bill', 'correct bill', 'modify bill', 'cash to credit', 'credit to cash', 'change payment', 'wrong bill', 'fix bill', 'edit'],
     answer: `Editing a bill (admins):
-- Open the bill (from Clients & Accounts, Reports > Sales & Bills, or the trip), then press Edit.
+- Open the bill (from Clients & Accounts, Reports > Sales & Bills, or the day), then press Edit.
 - You can change items, quantities, free units, prices, discount and the paper bill number.
 - Under "Payment on this bill" switch between Cash (fully paid), Credit and Partial. Cheque bills can't be switched; walk-in bills must be fully paid; money already collected later stays.
-- Save. Stock, the customer's balance and the trip's figures adjust automatically.`
+- Save. Stock, the customer's balance and the day's figures adjust automatically.`
   },
   {
     title: 'Cancel a bill',
     keys: ['cancel bill', 'delete bill', 'void bill', 'remove bill', 'cancel'],
-    answer: `Cancelling a bill: open the bill and press Cancel (admins). Its stock goes back, and the customer's balance and the trip's figures are reversed. Cancelled bills stay in the records marked CANCELLED.`
+    answer: `Cancelling a bill: open the bill and press Cancel (admins). Its stock goes back, and the customer's balance and the day's figures are reversed. Cancelled bills stay in the records marked CANCELLED.`
   },
   {
     title: 'Bill numbers',
     keys: ['bill number', 'bill numbers', 'numbering', 'order number', 'ord'],
-    answer: `Bill numbers count up per lorry per day: ORD-YYYYMMDD-<last 4 of the lorry number>-001, -002, -003... Office bills use ORD-YYYYMMDD-0001. You can also store the paper bill number on each bill.`
+    answer: `Bill numbers count up per outlet per day: ORD-YYYYMMDD-<outlet letters>-001, -002, -003... Office bills use ORD-YYYYMMDD-0001. The outlet letters are its whole name if it is 6 characters or shorter, otherwise the first 3 and last 3. You can also store the paper bill number on each bill.`
   },
   {
     title: 'Collect a payment from a customer',
     keys: ['collect', 'collection', 'payment', 'receive payment', 'pay old bill', 'old dues', 'settle customer', 'debt payment', 'receipt'],
     answer: `Collecting a customer payment:
 - Office: Clients & Accounts > open the customer > Collect Payment. Choose cash, cheque or bank transfer; the amount is set against their oldest unpaid bills.
-- Rep app: pick the customer and press Collect.
+- Cashier app: pick the customer and press Collect.
 Collections later are "old dues collected", not cash sales of the day.`
   },
   {
@@ -373,12 +373,20 @@ Collections later are "old dues collected", not cash sales of the day.`
 - Mark a cheque Deposited, Cleared or Bounced there. A bounced cheque goes back onto the customer's balance.`
   },
   {
+    title: 'Spoiled or returned outlet stock',
+    keys: ['spoiled', 'spoiled stock', 'stale stock', 'outlet return', 'return to warehouse', 'return stock', 'waste'],
+    answer: `Spoiled or returned outlet stock:
+- Open Day Settlement, pick the outlet and press "Return / Spoiled Stock".
+- Choose Spoiled (goes to damaged stock) or Good condition (goes back to the warehouse).
+- Enter the quantities and save. It comes off the outlet's stock at once; everything else stays there.`
+  },
+  {
     title: 'Returns from customers',
-    keys: ['return', 'returns', 'good return', 'damage return', 'stale', 'expired', 'resale', 'market return', 'direct return'],
+    keys: ['return', 'returns', 'good return', 'damage return', 'expired', 'resale', 'market return', 'direct return'],
     answer: `Customer returns:
-- Add returns on a bill, or in the rep app use Return for a return without a bill.
+- Add returns on a bill, or in the cashier app use Return for a return without a bill.
 - Good (Resale) returns go back to the warehouse's sellable stock. Damage returns go to damage stock.
-- The return value reduces the bill (or the customer's balance) and the rep's sales.`
+- The return value reduces the bill (or the customer's balance) and the cashier's sales.`
   },
   {
     title: 'Free issues',
@@ -391,25 +399,25 @@ Collections later are "old dues collected", not cash sales of the day.`
     answer: `Warehouse Stock (Step 1):
 - Add or edit products: name, SKU, unit, selling price, cost price, low-stock alert, free-issue offer, default discount.
 - Units Kg and Litre allow decimal quantities (1.5 = 1 Kg 500 g); other units are whole numbers.
-- Stock goes up with goods received from suppliers and production runs, and down with loadings.`
+- Stock goes up with goods received from suppliers and production runs, and down when it is sent to outlets.`
   },
   {
     title: 'Customers, credit limits and bill-to-bill',
-    keys: ['add customer', 'new customer', 'credit limit', 'bill to bill', 'max bills', 'unpaid bills', 'customer route', 'customer account'],
+    keys: ['add customer', 'new customer', 'credit limit', 'bill to bill', 'max bills', 'unpaid bills', 'customer account'],
     answer: `Clients & Accounts:
-- Add customers with their route, credit limit and the most unpaid bills allowed (Bill-to-Bill).
-- With Bill-to-Bill, the rep must collect the old bill when making a new one once the limit is reached.
+- Add customers with their credit limit and the most unpaid bills allowed (Bill-to-Bill).
+- With Bill-to-Bill, the cashier must collect the old bill when making a new one once the limit is reached.
 - Open a customer to see bills, payments and the running balance.`
   },
   {
-    title: 'Lorry to lorry exchange',
-    keys: ['transfer', 'exchange', 'route exchange', 'lorry to lorry', 'swap stock', 'v2v'],
-    answer: `Moving stock between lorries on the road: Day Settlement > "Record Route Exchange Slip". Pick the from and to lorries and the items. Both gate passes show the transfer in or out.`
+    title: 'Outlet to outlet exchange',
+    keys: ['transfer', 'exchange', 'lorry to lorry', 'swap stock', 'v2v'],
+    answer: `Moving stock between outlets: Day Settlement > "Transfer Between Outlets". Pick the from and to outlets and the items. Both gate passes show the transfer in or out.`
   },
   {
     title: 'Expenses',
-    keys: ['expense', 'expenses', 'fuel', 'opex', 'spend', 'cost', 'add expense', 'route slip', 'meal'],
-    answer: `Expenses & Opex: record an expense with category, amount and payment method; link it to a lorry and trip for route costs. Route expenses added in Day Settlement are taken off the cash the driver hands over.`
+    keys: ['expense', 'expenses', 'fuel', 'opex', 'spend', 'cost', 'add expense', 'meal'],
+    answer: `Expenses & Opex: record an expense with category, amount and payment method; link it to an outlet and day for outlet costs. Outlet expenses added in Day Settlement are taken off the cash the outlet hands over.`
   },
   {
     title: 'Profit & Loss',
@@ -419,25 +427,26 @@ Collections later are "old dues collected", not cash sales of the day.`
   {
     title: 'Reports',
     keys: ['report', 'reports', 'audit', 'lorry audit', 'vehicle returns', 'sales report', 'item wise', 'itemwise', 'receivables', 'stock movement', 'csv', 'print report', 'export'],
-    answer: `Reports & Audit tabs: P&L, Lorry Audit (each lorry and gate pass: loaded, sold, free, returned, sales, cash, credit), Vehicle Returns, Sales Reps, Routes, Sales & Bills, Billed Free Issues, Stock Movements, Receivables and Payments. Most have date filters, print and CSV. You can also ask me, e.g. "top 10 products this month".`
+    answer: `Reports & Audit tabs: P&L, Outlet Audit (each outlet and gate pass: loaded, sold, free, returned, sales, cash, credit), Outlet Returns, Cashiers, Sales & Bills, Billed Free Issues, Stock Movements, Receivables and Payments. Most have date filters, print and CSV. You can also ask me, e.g. "top 10 products this month".`
   },
   {
-    title: 'Reps, users and targets',
-    keys: ['add rep', 'new rep', 'add user', 'user', 'users', 'password', 'login', 'target', 'targets', 'commission', 'assign lorry'],
-    answer: `Fleet & Settings: add users (admin or rep), set passwords, link each rep to a lorry, and set daily and monthly targets. Lorries and routes are set up there too. Rep sales and targets are in Reports > Sales Reps.`
+    title: 'Cashiers, users and outlets',
+    keys: ['add rep', 'new rep', 'add user', 'user', 'users', 'password', 'login', 'commission', 'assign lorry', 'add outlet', 'new outlet', 'outlet address'],
+    answer: `Outlets & Settings: add users (admin or cashier), set passwords, and link each cashier to an outlet. Outlets are set up there too: name, manager, phone and address. Cashier sales are in Reports > Cashiers.`
   },
   {
-    title: 'Rep mobile app',
+    title: 'Cashier mobile app',
     keys: ['apk', 'mobile app', 'rep app', 'phone', 'install', 'update app', 'offline', 'sync', 'android'],
-    answer: `Rep mobile app (Android):
-- The rep logs in, picks the route and customer, builds the bill and prints by Bluetooth.
+    answer: `Cashier mobile app (Android):
+- The cashier logs in and starts a walk-in cash sale straight away: add the items, take the money, print by Bluetooth.
+- For a credit sale, press "Change" and pick the registered customer. Walk-in sales must be paid in full.
 - It works offline: bills, payments and expenses are saved on the phone and sent when back online, keeping their bill number and time.
 - To update, install the new APK over the old one. Don't uninstall first, or unsent bills are lost.`
   },
   {
     title: 'Printing',
     keys: ['print', 'printer', 'bluetooth', 'receipt print', 'thermal'],
-    answer: `Printing: bills, gate passes and reports can print to a normal printer or, from the rep app and loading screen, to a Bluetooth thermal printer. Pair the printer in the phone's Bluetooth settings first.`
+    answer: `Printing: bills, gate passes and reports can print to a normal printer or, from the cashier app and loading screen, to a Bluetooth thermal printer. Pair the printer in the phone's Bluetooth settings first.`
   },
   {
     title: 'Manufacturing, recipes and overhead',
@@ -454,24 +463,23 @@ Collections later are "old dues collected", not cash sales of the day.`
   {
     title: 'HR and payroll',
     keys: ['hr', 'payroll', 'salary', 'salaries', 'attendance', 'advance', 'employee', 'employees', 'leave'],
-    answer: `HR & Payroll: add employees, mark attendance, record salary advances and run payroll. Rep commission is worked out on their sales less discounts and returns.`
-  },
-  {
-    title: 'Live map',
-    keys: ['map', 'gps', 'location', 'track', 'tracking', 'where is the lorry', 'live'],
-    answer: `Live Fleet Map shows where each rep's phone last reported its position, with the time.`
+    answer: `HR & Payroll: add employees, mark attendance, record salary advances and run payroll. Cashier commission is worked out on their sales less discounts and returns.`
   },
   {
     title: 'Backups',
     keys: ['backup', 'backups', 'restore', 'export data'],
-    answer: `Backups are in Fleet & Settings: download a backup file of the data, or restore one.`
+    answer: `Backups are in Outlets & Settings: download a backup file of the data, or restore one.`
   },
   {
     title: 'Dashboard',
     keys: ['dashboard', 'home', 'tiles', 'period sale'],
-    answer: `Dashboard: today's or a chosen period's sales, cash, credit and targets, with a tile per lorry.`
+    answer: `Dashboard: today's or a chosen period's sales, cash and credit, with a tile per outlet.`
   }
 ];
+// Topics written with the older words also answer to the new ones
+for (const t of HELP) {
+  t.keys.push(...t.keys.filter(k => /\b(lorry|rep)\b/.test(k)).map(k => k.replace(/\blorry\b/g, 'outlet').replace(/\brep\b/g, 'cashier')));
+}
 
 export function bestHelp(text: string): { topic: HelpTopic; score: number } | null {
   const skip = (x: string) => ` ${x} `.replace(/ (a|an|the|my|our|some) /g, ' ').replace(/ (a|an|the|my|our|some) /g, ' ').trim();
@@ -511,7 +519,6 @@ export type Intent =
   | { type: 'compare' }
   | { type: 'trend'; by: 'day' | 'month' }
   | { type: 'profit' }
-  | { type: 'targets' }
   | { type: 'settlements' }
   | { type: 'returns' }
   | { type: 'inactive' }
@@ -544,8 +551,8 @@ export function detectIntent(text: string, found: Found, range: Range | null, ra
   const billNo = billNumberIn(raw);
   const salesWords = /\b(sale|sales|sell|sold|selling|revenue|turnover|income|takings|billed|bills|earned|earn|made|business)\b/;
   const owesWords = /\b(owe|owes|owing|outstanding|debt|debts|dues|receivable|receivables|unpaid|arrears|balance|balances|credit customers|debtors?)\b/;
-  const groupWord = q.match(/\b(reps?|sales ?reps?|lorry|lorries|vehicles?|routes?|customers?|shops?)\b/);
-  const groupBy = groupWord ? (/rep/.test(groupWord[1]) ? 'rep' : /lorr|vehicle/.test(groupWord[1]) ? 'lorry' : /route/.test(groupWord[1]) ? 'route' : 'customer') : null;
+  const groupWord = q.match(/\b(reps?|sales ?reps?|cashiers?|outlets?|shops?|branch|branches|lorry|lorries|vehicles?|customers?)\b/);
+  const groupBy = groupWord ? (/rep|cashier/.test(groupWord[1]) ? 'rep' : /customer/.test(groupWord[1]) ? 'customer' : 'lorry') : null;
 
   let data: Intent | null = null;
   if (billNo && has(/\b(bill|invoice|order|receipt|ord)\b/, q)) data = { type: 'bill', number: billNo };
@@ -553,23 +560,22 @@ export function detectIntent(text: string, found: Found, range: Range | null, ra
   else if (has(/\b(trend|trends|daily|day by day|per day|each day|by day|every day|day wise|monthly|per month|each month|by month|month by month|month wise|graph|chart)\b/, q)
     && !has(/\b(target|targets|expenses?)\b/, q)) data = { type: 'trend', by: has(/\b(monthly|per month|each month|by month|month by month|month wise)\b/, q) ? 'month' : 'day' };
   else if (has(/\b(profit|profits|profitable|margin|margins|loss|earnings)\b/, q)) data = { type: 'profit' };
-  else if (has(/\b(target|targets|quota|achievement|achieved|progress)\b/, q)) data = { type: 'targets' };
   else if (has(/\b(settlements?|settled|shortages?|short|missing|handed over|handover|discrepanc(y|ies))\b/, q)) data = { type: 'settlements' };
   else if (has(/\b(over (the |their )?(credit )?limits?|above (the |their )?(credit )?limits?|exceed(ed|ing|s)? (the |their )?(credit )?limits?|credit limits?|near (the |their )?limits?)\b/, q)) data = { type: 'overLimit' };
   else if (has(/\b(inactive|dormant|stopped buying|not buying|not billed|no bills? (for|in|since)|havent (bought|ordered|billed)|did not (buy|order)|didnt (buy|order)|not (bought|ordered)|lost customers?|no orders?)\b/, q)) data = { type: 'inactive' };
   else if (has(/\b(not selling|not sold|no sales|unsold|dead stock|never sold|zero sales|didnt sell|did not sell)\b/, q)) data = { type: 'notSelling' };
-  else if (has(/\b(returns?|returned|damages?|damaged|stale|expired)\b/, q) && (dataish || !howTo)) data = { type: 'returns' };
+  else if (has(/\b(returns?|returned|damages?|damaged|spoiled|stale|expired)\b/, q) && (dataish || !howTo)) data = { type: 'returns' };
   else if ((has(/\b(collections?|payments?|old dues|dues collected)\b/, q) || (has(/\b(collected|received)\b/, q) && !has(/\b(cash|sales?)\b/, q))) && !found.customer && !has(/\bcheques?\b/, q) && (dataish || !howTo)) data = { type: 'collections' };
   else if (has(/\b(cheques?|checks?|pdc)\b/, q) && !howTo) data = { type: 'cheques' };
   else if (has(owesWords, q) && !has(/\bstock\b/, q)) data = found.customer ? { type: 'customer' } : { type: 'balances' };
   else if (groupBy && has(/\b(by|per|each|wise|which|who|best|top|most|highest|lowest|least|ranking|rank|compare)\b/, q)
-    && (has(salesWords, q) || has(/\b(top|best) (reps?|customers?|shops?|routes?|lorr(y|ies))\b/, q)) && !(groupBy === 'customer' && found.customer)) data = { type: 'salesBy', by: groupBy as any };
+    && (has(salesWords, q) || has(/\b(top|best) (reps?|cashiers?|customers?|shops?|outlets?|lorr(y|ies))\b/, q)) && !(groupBy === 'customer' && found.customer)) data = { type: 'salesBy', by: groupBy as any };
   else if (has(/\b(top|best|most|least|slow|slowest|fast|fastest|moving|popular|item ?wise|itemwise|product ?wise|which (products?|items?)|(products?|items?) sold|sold items|sold products)\b/, q)
     && (has(salesWords, q) || has(/\b(products?|items?)\b/, q))) data = { type: 'products' };
   else if (found.product && has(/\b(sold|sell|selling|sales|sale)\b/, q)) data = { type: 'products' };
   else if (has(/\b(expense|expenses|spent|spend|spending|fuel|opex)\b/, q)) data = { type: 'expenses' };
-  else if ((found.lorry || found.rep || found.route) && has(salesWords, q) && !has(/\b(on the lorry|left|remaining|stock)\b/, q)) data = { type: 'sales' };
-  else if (has(/\b(lorry|lorries|vehicles?|van|truck|gate ?pass|trip|fleet|on the road)\b/, q) || found.lorry) data = { type: 'lorry' };
+  else if ((found.lorry || found.rep || found.route) && has(salesWords, q) && !has(/\b(on the lorry|at the outlet|left|remaining|stock)\b/, q)) data = { type: 'sales' };
+  else if (has(/\b(outlets?|branch|branches|lorry|lorries|vehicles?|van|truck|gate ?pass)\b/, q) || found.lorry) data = { type: 'lorry' };
   else if (has(/\b(stock|stocks|inventory|warehouse|in hand|remaining|reorder|out of stock|running out|low|left)\b/, q)) data = { type: 'stock' };
   else if (found.customer) data = { type: 'customer' };
   else if (has(salesWords, q) || has(/\b(cash|credit given|collections?|collected)\b/, q) || ((found.rep || found.route) && range)) data = { type: 'sales' };
@@ -591,8 +597,8 @@ interface Answer { reply: string; suggestions?: string[] }
 
 function filterText(f: Found) {
   const parts: string[] = [];
-  if (f.lorry?.length === 1) parts.push(`lorry ${f.lorry[0].name}`);
-  if (f.rep?.length === 1) parts.push(`rep ${f.rep[0].name}`);
+  if (f.lorry?.length === 1) parts.push(`outlet ${f.lorry[0].name}`);
+  if (f.rep?.length === 1) parts.push(`cashier ${f.rep[0].name}`);
   if (f.route?.length === 1) parts.push(`route ${f.route[0].name}`);
   if (f.customer?.length === 1) parts.push(f.customer[0].name);
   return parts.length ? ` for ${parts.join(', ')}` : '';
@@ -614,7 +620,7 @@ function ambiguity(f: Found, kinds: Kind[]): Answer | null {
     if (list && list.length > 1) {
       const names = list.slice(0, 8).map(e => e.name);
       return {
-        reply: `That matches ${list.length} ${k === 'lorry' ? 'lorries' : k + 's'}: ${names.join(', ')}${list.length > 8 ? ', ...' : ''}. Which one do you mean? Use the full name.`,
+        reply: `That matches ${list.length} ${k === 'lorry' ? 'outlets' : k === 'rep' ? 'cashiers' : k + 's'}: ${names.join(', ')}${list.length > 8 ? ', ...' : ''}. Which one do you mean? Use the full name.`,
         suggestions: names.slice(0, 4)
       };
     }
@@ -663,9 +669,9 @@ function makeAnswerers(d: AssistantDeps) {
     ];
     if (disc || ret) lines.push(`- Discounts ${rs(disc)}, returns taken off ${rs(ret)} (before these: ${rs(gross)})`);
     lines.push(`- Old dues collected: ${rs(duesTotal)}${duesTotal && duesCash !== duesTotal ? ` (cash ${rs(duesCash)})` : ''}`);
-    if (pf.repId || pf.routeId) lines.push('(Old dues are counted for all reps and routes.)');
+    if (pf.repId || pf.routeId) lines.push('(Old dues are counted for all cashiers.)');
     const isToday = r.label.startsWith('today');
-    return { reply: lines.join('\n'), suggestions: [isToday ? 'Compare today with yesterday' : `Compare ${r.label.split(' (')[0]} with the period before${filterText(f)}`, 'Top 10 products ' + (isToday ? 'today' : 'this month'), 'Sales by rep this month'] };
+    return { reply: lines.join('\n'), suggestions: [isToday ? 'Compare today with yesterday' : `Compare ${r.label.split(' (')[0]} with the period before${filterText(f)}`, 'Top 10 products ' + (isToday ? 'today' : 'this month'), 'Sales by cashier this month'] };
   }
 
   async function salesBy(r: Range, by: 'rep' | 'lorry' | 'route' | 'customer', f: Found, limit: number): Promise<Answer> {
@@ -689,11 +695,11 @@ function makeAnswerers(d: AssistantDeps) {
     if (by === 'customer') for (const c of await prisma.customer.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })) names.set(c.id, c.name);
     const rows = [...m.entries()].sort((a, b) => b[1].net - a[1].net);
     if (!rows.length) return { reply: `No bills for ${r.label}.` };
-    const none = by === 'rep' ? '(office / no rep)' : by === 'lorry' ? '(office / no lorry)' : by === 'route' ? '(no route)' : '(unknown)';
+    const none = by === 'rep' ? '(office / no cashier)' : by === 'lorry' ? '(office / no outlet)' : by === 'route' ? '(no route)' : '(unknown)';
     const total = rows.reduce((s, x) => s + x[1].net, 0);
     const shown = rows.slice(0, limit);
     return {
-      reply: [`Sales by ${by}, ${r.label} (total ${rs(total)}):`,
+      reply: [`Sales by ${by === 'lorry' ? 'outlet' : by === 'rep' ? 'cashier' : by}, ${r.label} (total ${rs(total)}):`,
         ...shown.map(([k, v], i) => `${i + 1}. ${k ? names.get(k) || k : none}: ${rs(v.net)} (${v.bills} bill${v.bills === 1 ? '' : 's'})`),
         ...(rows.length > shown.length ? [`...and ${rows.length - shown.length} more.`] : [])].join('\n')
     };
@@ -741,7 +747,7 @@ function makeAnswerers(d: AssistantDeps) {
     if (!rows.length) return { reply: `No customer owes anything${filterText(f)}.` };
     return {
       reply: [`Customers owing${filterText(f)}: ${agg._count._all}, total ${rs(agg._sum.outstandingBalance || 0)}. Highest first:`,
-        ...rows.map((c: any, i: number) => `${i + 1}. ${c.name} (${c.code}${c.route ? `, ${c.route.name}` : ''}): ${rs(c.outstandingBalance)}`)].join('\n'),
+        ...rows.map((c: any, i: number) => `${i + 1}. ${c.name} (${c.code}): ${rs(c.outstandingBalance)}`)].join('\n'),
       suggestions: rows[0] ? [`Details of ${rows[0].name}`] : undefined
     };
   }
@@ -758,7 +764,7 @@ function makeAnswerers(d: AssistantDeps) {
     ]);
     const unpaid = await prisma.order.count({ where: { customerId: c.id, status: { not: 'CANCELLED' }, balanceAmount: { gt: 0.009 } } });
     const lines = [
-      `${c.name} (${c.code}${c.route ? `, ${c.route.name}` : ''}${c.phone ? `, ${c.phone}` : ''}):`,
+      `${c.name} (${c.code}${c.phone ? `, ${c.phone}` : ''}):`,
       `- Outstanding: ${rs(c.outstandingBalance)} (credit limit ${rs(c.creditLimit)}), unpaid bills: ${unpaid}`,
       bills.length ? '- Latest bills:' : '- No bills yet.',
       ...bills.map((b: any) => `   ${b.paperBillNumber || b.orderNumber}, ${fmtD(new Date(b.createdAt))}: ${rs(b.netTotal)}, ${b.status === 'CANCELLED' ? 'cancelled' : b.balanceAmount > 0.009 ? `${rs(b.balanceAmount)} due` : 'paid'} (${b.paymentMethod})`),
@@ -770,13 +776,13 @@ function makeAnswerers(d: AssistantDeps) {
   async function lorries(f: Found): Promise<Answer> {
     const ids = f.lorry?.map(l => l.id);
     const list = await prisma.lorry.findMany({ where: ids ? { id: { in: ids } } : {}, include: { route: { select: { name: true } }, users: { select: { fullName: true } } }, orderBy: { vehicleNumber: 'asc' }, take: LIST_CAP });
-    if (!list.length) return { reply: 'No lorries are set up yet. Add them in Fleet & Settings.' };
+    if (!list.length) return { reply: 'No outlets are set up yet. Add them in Outlets & Settings.' };
     const blocks: string[] = [];
     for (const l of list) {
       const open = await prisma.lorryLoading.findFirst({ where: { lorryId: l.id, status: { in: ['LOADED', 'IN_TRANSIT'] } }, orderBy: { date: 'desc' }, include: { items: true } });
       const stock = await prisma.lorryStock.findMany({ where: { lorryId: l.id, OR: [{ quantity: { gt: 0.0001 } }, { freeQuantity: { gt: 0.0001 } }] },
         include: { product: { select: { name: true, unit: true } } }, orderBy: { quantity: 'desc' } });
-      const head = `${l.vehicleNumber} (${[l.driverName, l.route?.name, l.users.map((u: any) => u.fullName).join(', ')].filter(Boolean).join(', ')})`;
+      const head = `${l.vehicleNumber} (${[l.driverName, l.address, l.users.map((u: any) => u.fullName).join(', ')].filter(Boolean).join(', ')})`;
       const lines = [head];
       if (open) {
         const t = await d.computeLoadingTotals(prisma, open.id);
@@ -784,14 +790,14 @@ function makeAnswerers(d: AssistantDeps) {
         lines.push(`- Gate pass ${open.loadingNumber}, opened ${fmtD(new Date(open.date))}: ${qf(open.totalLoadedItems)} units loaded${carried ? ` + ${qf(carried)} carried over` : ''}`);
         lines.push(`- Sold ${qf(t?.totalSoldItems)} units${t?.totalFreeItems ? ` (+${qf(t.totalFreeItems)} free)` : ''}, sales ${rs(t?.totalSalesAmount)}, cash ${rs(t?.cashCollected)}, credit ${rs(t?.creditGiven)}`);
       } else {
-        lines.push('- No open gate pass (not loaded, or settled).');
+        lines.push('- No open gate pass (no stock sent, or settled).');
       }
       if (stock.length) {
         const total = stock.reduce((s: number, x: any) => s + x.quantity + x.freeQuantity, 0);
         const show = stock.slice(0, ids ? LIST_CAP : 6).map((x: any) => `${x.product?.name} ${qf(x.quantity)}${x.freeQuantity ? ` (+${qf(x.freeQuantity)} free)` : ''}`);
-        lines.push(`- On the lorry now (${qf(total)} units): ${show.join(', ')}${stock.length > show.length ? `, and ${stock.length - show.length} more` : ''}`);
+        lines.push(`- At the outlet now (${qf(total)} units): ${show.join(', ')}${stock.length > show.length ? `, and ${stock.length - show.length} more` : ''}`);
       } else if (open) {
-        lines.push('- Nothing left on the lorry.');
+        lines.push('- Nothing left at the outlet.');
       }
       blocks.push(lines.join('\n'));
     }
@@ -809,7 +815,7 @@ function makeAnswerers(d: AssistantDeps) {
       const ol = new Map(onLorries.map((x: any) => [x.productId, (x._sum.quantity || 0) + (x._sum.freeQuantity || 0)]));
       return {
         reply: ['Stock now:', ...prods.slice(0, LIST_CAP).map((p: any) =>
-          `- ${p.name}: ${qf(p.currentStock)} ${p.unit} in the warehouse${p.freeStock ? `, ${qf(p.freeStock)} free-issue` : ''}${p.damageStock ? `, ${qf(p.damageStock)} damaged` : ''}; ${qf(Number(ol.get(p.id) || 0))} on lorries${(p.currentStock || 0) <= (p.minStockAlert || 0) ? ' (LOW)' : ''}`)].join('\n')
+          `- ${p.name}: ${qf(p.currentStock)} ${p.unit} in the warehouse${p.freeStock ? `, ${qf(p.freeStock)} free-issue` : ''}${p.damageStock ? `, ${qf(p.damageStock)} damaged` : ''}; ${qf(Number(ol.get(p.id) || 0))} at outlets${(p.currentStock || 0) <= (p.minStockAlert || 0) ? ' (LOW)' : ''}`)].join('\n')
       };
     }
     const all = await prisma.product.findMany({ orderBy: { name: 'asc' } });
@@ -852,7 +858,7 @@ function makeAnswerers(d: AssistantDeps) {
     return {
       reply: [
         `Bill ${o.orderNumber}${o.paperBillNumber ? ` (paper ${o.paperBillNumber})` : ''}, ${fmtD(new Date(o.createdAt))}${o.status === 'CANCELLED' ? ', CANCELLED' : ''}`,
-        `- Customer: ${o.customer?.name}${o.lorry ? `, lorry ${o.lorry.vehicleNumber}` : ''}`,
+        `- Customer: ${o.customer?.name}${o.lorry ? `, outlet ${o.lorry.vehicleNumber}` : ''}`,
         ...o.items.slice(0, LIST_CAP).map((i: any) => `- ${i.product?.name}: ${qf(i.quantity)} x ${rs(i.unitPrice)} = ${rs(i.lineTotal)}${i.freeQuantity ? ` (+${qf(i.freeQuantity)} free)` : ''}`),
         ...o.returns.slice(0, LIST_CAP).map((x: any) => `- Return ${x.returnType === 'DAMAGE' ? '(damage)' : '(good)'}: ${x.product?.name} ${qf(x.quantity)} = -${rs(x.total)}`),
         `- Net total ${rs(o.netTotal)}${o.discountAmount ? ` after ${rs(o.discountAmount)} discount` : ''}; ${o.paymentMethod}, paid on the bill ${rs(s.paid)}; due now ${rs(o.status === 'CANCELLED' ? 0 : o.balanceAmount)}`
@@ -926,7 +932,7 @@ function makeAnswerers(d: AssistantDeps) {
     if (metric === 'expenses') {
       const sum = async (r: Range) => (await prisma.expense.aggregate({ where: { date: when(r), ...(f.lorry?.length === 1 ? { lorryId: f.lorry[0].id } : {}) }, _sum: { amount: true } }))._sum.amount || 0;
       const [x, y] = await Promise.all([sum(a), sum(b)]);
-      return { reply: `Expenses${f.lorry?.length === 1 ? ` for lorry ${f.lorry[0].name}` : ''}, ${a.label} vs ${b.label}:\n- ${change(x, y)}` };
+      return { reply: `Expenses${f.lorry?.length === 1 ? ` for outlet ${f.lorry[0].name}` : ''}, ${a.label} vs ${b.label}:\n- ${change(x, y)}` };
     }
     const [x, y] = await Promise.all([salesTotals(a, f), salesTotals(b, f)]);
     return {
@@ -1005,43 +1011,13 @@ function makeAnswerers(d: AssistantDeps) {
     };
   }
 
-  async function targets(f: Found): Promise<Answer> {
-    const amb = ambiguity(f, ['rep']); if (amb) return amb;
-    const reps = await prisma.user.findMany({
-      where: { role: 'REP', status: 'ACTIVE', ...(f.rep?.length === 1 ? { id: f.rep[0].id } : {}) },
-      select: { id: true, fullName: true, monthlyTarget: true, dailyTarget: true }, orderBy: { fullName: 'asc' }
-    });
-    if (!reps.length) return { reply: 'No active reps found.' };
-    const month = presetRange('month'), today = presetRange('today');
-    const sumBy = async (r: Range) => {
-      const rows = await prisma.order.groupBy({ by: ['repId'], where: { status: { not: 'CANCELLED' }, createdAt: when(r), repId: { in: reps.map((x: any) => x.id) } }, _sum: { netTotal: true } });
-      return new Map<string, number>(rows.map((x: any) => [x.repId, x._sum.netTotal || 0]));
-    };
-    const [m, t] = await Promise.all([sumBy(month), sumBy(today)]);
-    const now = new Date();
-    const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
-    const lines = [`Targets, ${month.label} (${daysLeft} day${daysLeft === 1 ? '' : 's'} left, today included):`];
-    for (const r of reps) {
-      const done = m.get(r.id) || 0, td = t.get(r.id) || 0;
-      let line = `- ${r.fullName}: ${rs(done)}`;
-      if (r.monthlyTarget > 0) {
-        const left = r.monthlyTarget - done;
-        line += ` of ${rs(r.monthlyTarget)} (${((done / r.monthlyTarget) * 100).toFixed(1)}%); ${left > 0 ? `needs ${rs(left / daysLeft)} a day to reach it` : 'target reached'}`;
-      } else line += ' (no monthly target set)';
-      line += `; today ${rs(td)}${r.dailyTarget > 0 ? ` of ${rs(r.dailyTarget)} (${((td / r.dailyTarget) * 100).toFixed(0)}%)` : ''}`;
-      lines.push(line);
-    }
-    lines.push("(Net totals of each rep's bills. Reports > Sales Reps has the full view.)");
-    return { reply: lines.join('\n') };
-  }
-
   async function settlements(r: Range, f: Found, onlyProblems: boolean): Promise<Answer> {
     const amb = ambiguity(f, ['lorry']); if (amb) return amb;
     const ids = await prisma.lorryLoading.findMany({
       where: { status: 'SETTLED', settledAt: when(r), ...(f.lorry?.length === 1 ? { lorryId: f.lorry[0].id } : {}) },
       select: { id: true }, orderBy: { settledAt: 'desc' }, take: 60
     });
-    if (!ids.length) return { reply: `No lorries were settled${f.lorry?.length === 1 ? ` (lorry ${f.lorry[0].name})` : ''} in ${r.label}.`, suggestions: ['Settlements this month'] };
+    if (!ids.length) return { reply: `No outlets were settled${f.lorry?.length === 1 ? ` (outlet ${f.lorry[0].name})` : ''} in ${r.label}.`, suggestions: ['Settlements this month'] };
     const all: any[] = [];
     for (const x of ids) { const s = await d.settlementSummary(x.id); if (s) all.push(s); }
     const isBad = (x: any) => Math.abs(x.money.difference) >= 0.01 || x.stock.short > 0.0001 || x.stock.extra > 0.0001;
@@ -1049,12 +1025,12 @@ function makeAnswerers(d: AssistantDeps) {
     const list = onlyProblems ? bad : all;
     const short = all.reduce((a, x) => a + Math.max(0, -x.money.difference), 0);
     const missing = all.reduce((a, x) => a + (x.stock.short || 0), 0);
-    const lines = [`Settlements${f.lorry?.length === 1 ? ` of lorry ${f.lorry[0].name}` : ''}, ${r.label}: ${all.length}; ${bad.length ? `${bad.length} need${bad.length === 1 ? 's' : ''} checking` : 'cash and stock matched on all of them'}.`];
+    const lines = [`Settlements${f.lorry?.length === 1 ? ` of outlet ${f.lorry[0].name}` : ''}, ${r.label}: ${all.length}; ${bad.length ? `${bad.length} need${bad.length === 1 ? 's' : ''} checking` : 'cash and stock matched on all of them'}.`];
     for (const x of list.slice(0, LIST_CAP)) {
       const diff = x.money.difference;
       const res = [Math.abs(diff) < 0.01 ? 'cash correct' : diff < 0 ? `cash SHORT ${rs(-diff)}` : `cash extra ${rs(diff)}`];
       if (x.type === 'FULL') res.push(x.stock.short > 0.0001 ? `${qf(x.stock.short)} units MISSING` : x.stock.extra > 0.0001 ? `${qf(x.stock.extra)} units extra` : 'stock correct');
-      else res.push(x.stock.stayedOnLorry > 0.0001 ? `${qf(x.stock.stayedOnLorry)} units stayed on the lorry` : 'nothing stayed on the lorry');
+      else res.push(x.stock.stayedOnLorry > 0.0001 ? `${qf(x.stock.stayedOnLorry)} units stayed at the outlet` : 'nothing stayed at the outlet');
       const at = new Date(x.settledAt);
       lines.push(`- ${x.lorry.vehicleNumber}, ${fmtD(at)} (${x.type === 'FULL' ? 'full' : 'cash only'}, ${x.loadingNumber}): handed over ${rs(x.money.handedOver)} of ${rs(x.money.expectedCash)} expected; ${res.join(', ')}`);
     }
@@ -1069,7 +1045,23 @@ function makeAnswerers(d: AssistantDeps) {
       where: { order: { status: { not: 'CANCELLED' }, createdAt: when(r), ...orderFilter(f) }, ...(f.product ? { productId: { in: f.product.map(p => p.id) } } : {}) },
       select: { quantity: true, total: true, returnType: true, product: { select: { name: true } }, order: { select: { customer: { select: { name: true } } } } }
     });
-    if (!rows.length) return { reply: `No returns${filterText(f)} in ${r.label}.` };
+    // Stock taken out of outlets (spoiled, or sent back to the warehouse)
+    let outletLines: string[] = [];
+    if (!f.customer && !f.rep) {
+      const moves = await prisma.stockMovement.findMany({
+        where: { type: { in: ['DAMAGE_RETURN', 'LORRY_RETURN'] }, createdAt: when(r),
+          notes: { contains: `returned from ${f.lorry?.length === 1 ? f.lorry[0].name : ''}` }, ...(f.product ? { productId: { in: f.product.map(p => p.id) } } : {}) },
+        select: { type: true, quantity: true, product: { select: { name: true } } }
+      });
+      const units = (t: string) => moves.filter((x: any) => x.type === t).reduce((a: number, x: any) => a + x.quantity, 0);
+      const spoiled = new Map<string, number>();
+      for (const x of moves) if (x.type === 'DAMAGE_RETURN') spoiled.set(x.product?.name || 'Item', (spoiled.get(x.product?.name || 'Item') || 0) + x.quantity);
+      if (moves.length) outletLines = [
+        `Outlet stock${filterText(f)}, ${r.label}: ${qf(units('DAMAGE_RETURN'))} units spoiled, ${qf(units('LORRY_RETURN'))} units sent back to the warehouse`,
+        ...[...spoiled.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `- Spoiled: ${k} ${qf(v)}`)
+      ];
+    }
+    if (!rows.length) return { reply: outletLines.length ? outletLines.join('\n') : `No returns${filterText(f)} in ${r.label}.` };
     const good = rows.filter((x: any) => x.returnType !== 'DAMAGE'), dmg = rows.filter((x: any) => x.returnType === 'DAMAGE');
     const sum = (a: any[], k: 'quantity' | 'total') => a.reduce((s2: number, x: any) => s2 + (x[k] || 0), 0);
     const top = (key: (x: any) => string) => {
@@ -1079,7 +1071,8 @@ function makeAnswerers(d: AssistantDeps) {
     };
     return {
       reply: [
-        `Returns${filterText(f)}, ${r.label}: ${rs(sum(rows, 'total'))}`,
+        ...outletLines,
+        `Customer returns${filterText(f)}, ${r.label}: ${rs(sum(rows, 'total'))}`,
         `- Good (back to sellable stock): ${qf(sum(good, 'quantity'))} units, ${rs(sum(good, 'total'))}`,
         `- Damaged: ${qf(sum(dmg, 'quantity'))} units, ${rs(sum(dmg, 'total'))}`,
         'Most returned products:', ...top(x => x.product?.name || 'Item').map(([k, v], i) => `${i + 1}. ${k}: ${qf(v.q)} units, ${rs(v.v)}`),
@@ -1107,7 +1100,7 @@ function makeAnswerers(d: AssistantDeps) {
     const ago = (dt: Date) => Math.round((startOfDay(new Date()).getTime() - startOfDay(dt).getTime()) / 86400000);
     return {
       reply: [`${quiet.length} of ${custs.length} customers${filterText(f)} have no bill in the last ${days} days (most recent first):`,
-        ...quiet.slice(0, limit).map((c: any) => `- ${c.name} (${c.code}${c.route ? `, ${c.route.name}` : ''}): ${c.last ? `last bill ${fmtD(c.last)}, ${ago(c.last)} days ago` : 'never billed'}${c.outstandingBalance > 0.009 ? `; owes ${rs(c.outstandingBalance)}` : ''}`),
+        ...quiet.slice(0, limit).map((c: any) => `- ${c.name} (${c.code}): ${c.last ? `last bill ${fmtD(c.last)}, ${ago(c.last)} days ago` : 'never billed'}${c.outstandingBalance > 0.009 ? `; owes ${rs(c.outstandingBalance)}` : ''}`),
         ...(quiet.length > limit ? [`...and ${quiet.length - limit} more.`] : [])].join('\n'),
       suggestions: [days === 30 ? 'Customers with no bills for 60 days' : 'Customers with no bills for 30 days']
     };
@@ -1127,7 +1120,7 @@ function makeAnswerers(d: AssistantDeps) {
     return {
       reply: [
         `Over their credit limit${filterText(f)}: ${over.length ? over.length : 'none'}`,
-        ...over.slice(0, limit).map((c: any) => `- ${c.name} (${c.code}${c.route ? `, ${c.route.name}` : ''}): owes ${rs(c.outstandingBalance)}, limit ${rs(c.creditLimit)}, over by ${rs(c.outstandingBalance - c.creditLimit)}`),
+        ...over.slice(0, limit).map((c: any) => `- ${c.name} (${c.code}): owes ${rs(c.outstandingBalance)}, limit ${rs(c.creditLimit)}, over by ${rs(c.outstandingBalance - c.creditLimit)}`),
         ...(over.length > limit ? [`...and ${over.length - limit} more.`] : []),
         ...(near.length ? [`Close to the limit (90% or more): ${near.length}`, ...near.slice(0, 10).map((c: any) => `- ${c.name}: owes ${rs(c.outstandingBalance)} of ${rs(c.creditLimit)}`)] : [])
       ].join('\n')
@@ -1156,7 +1149,7 @@ function makeAnswerers(d: AssistantDeps) {
         allocations: { select: { order: { select: { paymentMethod: true, createdAt: true } } } } }
     });
     const real = pays.filter((p: any) => !d.isBillTimeCheque(p) && p.chequeStatus !== 'BOUNCED');
-    if (!real.length) return { reply: `No payments were collected for old bills${f.lorry?.length === 1 ? ` by lorry ${f.lorry[0].name}` : ''} in ${r.label}.` };
+    if (!real.length) return { reply: `No payments were collected for old bills${f.lorry?.length === 1 ? ` by outlet ${f.lorry[0].name}` : ''} in ${r.label}.` };
     const by = new Map<string, number>(), who = new Map<string, number>();
     for (const p of real) {
       by.set(p.paymentMethod, (by.get(p.paymentMethod) || 0) + (p.amount || 0));
@@ -1165,31 +1158,31 @@ function makeAnswerers(d: AssistantDeps) {
     }
     const label = (m: string) => (m === 'CASH' ? 'Cash' : m === 'CHEQUE' ? 'Cheque' : m === 'BANK_TRANSFER' ? 'Bank transfer' : cap(m.toLowerCase().replace(/_/g, ' ')));
     return {
-      reply: [`Payments collected for old bills${f.lorry?.length === 1 ? ` by lorry ${f.lorry[0].name}` : ''}, ${r.label}: ${rs(real.reduce((a: number, p: any) => a + (p.amount || 0), 0))} (${real.length} payment${real.length === 1 ? '' : 's'})`,
+      reply: [`Payments collected for old bills${f.lorry?.length === 1 ? ` by outlet ${f.lorry[0].name}` : ''}, ${r.label}: ${rs(real.reduce((a: number, p: any) => a + (p.amount || 0), 0))} (${real.length} payment${real.length === 1 ? '' : 's'})`,
         ...[...by.entries()].sort((a, b) => b[1] - a[1]).map(([m, v]) => `- ${label(m)}: ${rs(v)}`),
         'Paid the most:', ...[...who.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v], i) => `${i + 1}. ${k}: ${rs(v)}`)].join('\n')
     };
   }
 
   return { sales, salesBy, products, balances, customer, lorries, stock, bill, expenses, cheques,
-    compare, trend, profit, targets, settlements, returns, inactive, overLimit, notSelling, collections };
+    compare, trend, profit, settlements, returns, inactive, overLimit, notSelling, collections };
 }
 
-const NOT_UNDERSTOOD = `Sorry, I didn't understand that. I can only help with this app: how to use it, and its figures (sales, profit, products, customers, lorries, settlements, stock, bills, expenses, cheques). Type "help" to see everything I can answer.
+const NOT_UNDERSTOOD = `Sorry, I didn't understand that. I can only help with this app: how to use it, and its figures (sales, profit, products, customers, outlets, settlements, stock, bills, expenses, cheques). Type "help" to see everything I can answer.
 Try asking it like one of these:`;
 
 const CAPABILITIES = `I answer questions about this app and its figures. For example:
-- Sales: "sales today", "sales of lorry 1001 this month", "sales by rep last month"
+- Sales: "sales today", "sales of <outlet> this month", "sales by cashier last month"
 - Compare: "compare this month with last month", "today vs yesterday", "profit this month vs last month"
 - Trends: "daily sales this month", "monthly sales this year"
 - Profit: "profit this month", "profit on <product> last month"
 - Products: "top 10 products this week", "slow moving products", "products not selling for 30 days"
 - Customers: "who owes the most", "customers over credit limit", "customers with no bills for 30 days", "details of <customer>"
-- Lorries: "what's on each lorry", "settlements this week", "settlement shortages last month"
-- Reps: "rep targets", "<rep name> target"
+- Outlets: "what's at each outlet", "settlements this week", "settlement shortages last month"
+- Cashiers: "sales of <cashier name> this week"
 - Also: stock and low stock, returns, payments collected, cheques, expenses, a bill by its number
-- How to: "how do I settle a lorry?", "how to edit a bill", "how to add a customer"
-Add a period ("today", "last week", "december", "1/12 to 15/12") and a name (lorry, rep, route, customer or product). Small spelling mistakes, short forms and Singlish ("ada vikunuwa kiyada") are fine, and you can ask two or three questions at once, one per line.`;
+- How to: "how do I settle an outlet?", "how to edit a bill", "how to add a customer"
+Add a period ("today", "last week", "december", "1/12 to 15/12") and a name (outlet, cashier, customer or product). Small spelling mistakes, short forms and Singlish ("ada vikunuwa kiyada") are fine, and you can ask two or three questions at once, one per line.`;
 
 /** The period a comparison is made against: today -> yesterday, this month -> the same days of last month */
 export function previousPeriod(r: Range): Range {
@@ -1288,7 +1281,6 @@ export function createAssistant(deps: AssistantDeps) {
       }
       case 'trend': return ans.trend(p.range || (it.by === 'month' ? parseRange('this year')! : presetRange('month')), it.by, p.found);
       case 'profit': return ans.profit(p.range || presetRange('month'), p.found);
-      case 'targets': return ans.targets(p.found);
       case 'settlements': return ans.settlements(p.range || parseRange('last 7 days')!, p.found, /\b(short|shortages?|missing|problems?|wrong|discrepanc(y|ies)|mismatch)\b/.test(q));
       case 'returns': return ans.returns(p.range || presetRange('month'), p.found);
       case 'inactive': return ans.inactive(p.text, p.found, topN === 10 ? 15 : topN);

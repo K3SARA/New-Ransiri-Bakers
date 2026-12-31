@@ -10,7 +10,7 @@ import {
   Briefcase,
   Package,
   Wallet,
-  Truck,
+  Store,
   Calendar,
   Search,
   Download,
@@ -44,19 +44,19 @@ const CATEGORY_MAP: Record<ExpenseCategory, CategoryConfig> = {
     iconClass: 'text-amber-600 bg-amber-50'
   },
   VEHICLE_MAINTENANCE: {
-    label: 'Vehicle Repair',
+    label: 'Equipment Repair',
     icon: Wrench,
     badgeClass: 'bg-blue-50 text-blue-700 border-blue-200/80',
     iconClass: 'text-blue-600 bg-blue-50'
   },
   DRIVER_ALLOWANCE: {
-    label: 'Crew Allowance',
+    label: 'Staff Allowance',
     icon: Coffee,
     badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
     iconClass: 'text-emerald-600 bg-emerald-50'
   },
   RENT: {
-    label: 'Warehouse Rent',
+    label: 'Rent',
     icon: Building,
     badgeClass: 'bg-violet-50 text-violet-700 border-violet-200/80',
     iconClass: 'text-violet-600 bg-violet-50'
@@ -148,7 +148,7 @@ export const Expenses: React.FC<ExpensesProps> = ({ isActive }) => {
       const list = await LorryService.getAll();
       setLorries(list);
     } catch (err) {
-      console.error('Failed to load lorries for expenses', err);
+      console.error('Failed to load outlets for expenses', err);
     }
   };
 
@@ -290,7 +290,7 @@ export const Expenses: React.FC<ExpensesProps> = ({ isActive }) => {
     let csv = 'data:text/csv;charset=utf-8,';
     csv += 'EXPENSES & OPERATING EXPENDITURE REPORT\n';
     csv += `Period: ${dateRange.from || 'Start'} to ${dateRange.to || 'Present'}\n\n`;
-    csv += 'Expense #,Date,Category,Title,Vehicle,Paid To,Payment Method,Reference #,Amount,Notes\n';
+    csv += 'Expense #,Date,Category,Title,Outlet,Paid To,Payment Method,Reference #,Amount,Notes\n';
 
     expenses.forEach((e) => {
       const vPlate = e.lorry ? e.lorry.vehicleNumber : 'Warehouse Overhead';
@@ -323,7 +323,7 @@ export const Expenses: React.FC<ExpensesProps> = ({ isActive }) => {
             Expenses & Cash Outflow
           </h1>
           <p className="text-slate-500 text-xs sm:text-sm mt-0.5">
-            Track fleet fuel, driver allowances, maintenance & warehouse overhead linked to Net Profit.
+            Track outlet, staff, maintenance & warehouse costs linked to Net Profit.
           </p>
         </div>
 
@@ -414,17 +414,17 @@ export const Expenses: React.FC<ExpensesProps> = ({ isActive }) => {
         <div className="bg-white border border-slate-200/80 p-5 rounded-3xl shadow-2xs hover:shadow-sm transition">
           <div className="flex items-center justify-between text-slate-400 mb-2">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Fleet & Route Running Costs
+              Outlet Running Costs
             </span>
             <div className="p-2 bg-amber-50 text-amber-600 rounded-xl">
-              <Truck className="w-4.5 h-4.5" />
+              <Store className="w-4.5 h-4.5" />
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 font-mono mt-1">
             {formatMoney(summary?.fleetExpenses || 0)}
           </div>
           <span className="text-xs text-slate-400 font-medium block mt-1">
-            Fuel, driver meal allowances & repairs
+            Outlet expenses, meals & repairs
           </span>
         </div>
 
@@ -514,7 +514,7 @@ export const Expenses: React.FC<ExpensesProps> = ({ isActive }) => {
               onChange={(e) => setSelectedLorryId(e.target.value)}
               className="w-full px-3 py-2 bg-slate-50 hover:bg-slate-100/80 focus:bg-white border border-slate-200/80 focus:border-blue-500 rounded-xl text-xs outline-none transition text-slate-700"
             >
-              <option value="ALL">All Fleet & Overhead</option>
+              <option value="ALL">All Outlets & Overhead</option>
               <option value="OVERHEAD">General Warehouse Overhead Only</option>
               {lorries.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -563,7 +563,7 @@ export const Expenses: React.FC<ExpensesProps> = ({ isActive }) => {
             </div>
             <p className="text-sm font-bold text-slate-800">No expenses recorded for this period</p>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              Record fuel refills, vehicle maintenance, crew allowances, or warehouse bills to track net profitability.
+              Record outlet, maintenance, staff or warehouse costs to track net profitability.
             </p>
             <button
               onClick={openCreateModal}
@@ -581,7 +581,7 @@ export const Expenses: React.FC<ExpensesProps> = ({ isActive }) => {
                   <th className="py-3.5 px-4 sm:px-6">Voucher / Date</th>
                   <th className="py-3.5 px-4">Title & Description</th>
                   <th className="py-3.5 px-4">Category</th>
-                  <th className="py-3.5 px-4">Fleet / Allocation</th>
+                  <th className="py-3.5 px-4">Outlet / Allocation</th>
                   <th className="py-3.5 px-4">Payee & Slip #</th>
                   <th className="py-3.5 px-4 text-right">Amount</th>
                   <th className="py-3.5 px-4 sm:px-6 text-center">Actions</th>
@@ -709,7 +709,7 @@ export const Expenses: React.FC<ExpensesProps> = ({ isActive }) => {
                   {editingExpense ? 'Edit Expense Record' : 'Record Operating Expense'}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Record fleet or warehouse costs to reconcile cash and calculate net profit.
+                  Record outlet or warehouse costs to reconcile cash and calculate net profit.
                 </p>
               </div>
               <button
@@ -760,7 +760,7 @@ export const Expenses: React.FC<ExpensesProps> = ({ isActive }) => {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Diesel Fuel, Meal Allowance"
+                    placeholder="e.g. Electricity bill, staff meals"
                     value={formTitle}
                     onChange={(e) => setFormTitle(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 focus:bg-white focus:border-rose-500 rounded-xl text-xs outline-none transition"
@@ -817,22 +817,22 @@ export const Expenses: React.FC<ExpensesProps> = ({ isActive }) => {
               {/* Assigned Lorry / Fleet */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Assign to Fleet Lorry (Optional)
+                  Assign to Outlet (Optional)
                 </label>
                 <select
                   value={formLorryId}
                   onChange={(e) => setFormLorryId(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 focus:bg-white focus:border-rose-500 rounded-xl text-xs outline-none transition"
                 >
-                  <option value="">General Overhead (Not vehicle specific)</option>
+                  <option value="">General Overhead (Not outlet specific)</option>
                   {lorries.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {l.vehicleNumber} — {l.driverName} ({l.route?.name || 'Assigned Route'})
+                      {l.vehicleNumber} — {l.driverName}
                     </option>
                   ))}
                 </select>
                 <span className="text-[11px] text-slate-400 mt-0.5 block">
-                  Assigning to a lorry attributes this expense directly to that vehicle's route settlement and margin.
+                  The expense is counted in that outlet's settlement and margin.
                 </span>
               </div>
 

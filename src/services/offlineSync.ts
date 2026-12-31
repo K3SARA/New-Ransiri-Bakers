@@ -55,14 +55,18 @@ export function isNetworkError(err: any): boolean {
 const BILL_SEQ_PREFIX = 'sb_bill_seq_';
 const BILL_NUMBER_RE = /^(ORD-\d{8}-[A-Z0-9]+-)(\d+)$/;
 
+// Short outlet code used in bill numbers. Long names use both ends, so "Kandy Shop" (KANHOP) and
+// "Matale Shop" (MATHOP) do not share a series.
+const outletTag = (name?: string): string => {
+  const clean = (name || 'REP').replace(/[^a-zA-Z0-9]/g, '').toUpperCase() || 'REP';
+  return clean.length <= 6 ? clean : clean.slice(0, 3) + clean.slice(-3);
+};
+
 const billSeriesPrefix = (deviceTag?: string, now = new Date()): string => {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
-  const cleanTag = (deviceTag || 'REP')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .toUpperCase()
-    .slice(-4) || 'REP';
+  const cleanTag = outletTag(deviceTag);
   return `ORD-${y}${m}${d}-${cleanTag}-`;
 };
 
@@ -129,10 +133,7 @@ export function generateUniqueReceiptNumber(prefix = 'RCP', deviceTag?: string):
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
-  const cleanTag = (deviceTag || 'REP')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .toUpperCase()
-    .slice(-4) || 'REP';
+  const cleanTag = outletTag(deviceTag);
   const rand = Math.floor(Math.random() * 46656).toString(36).toUpperCase().padStart(3, '0');
   return `${prefix}-${y}${m}${d}-${cleanTag}-${rand}`;
 }

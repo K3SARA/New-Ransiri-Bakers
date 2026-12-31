@@ -15,6 +15,7 @@ export interface Lorry {
   vehicleNumber: string;
   driverName: string;
   driverPhone?: string | null;
+  address?: string | null;
   routeId?: string | null;
   route?: Route | null;
   status: 'ACTIVE' | 'MAINTENANCE';

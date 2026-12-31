@@ -129,12 +129,14 @@ export const LorryService = {
     api.get<Lorry[]>('/lorries').then(r => r.data),
   getById: (id: string) =>
     api.get<Lorry>(`/lorries/${id}`).then(r => r.data),
-  create: (data: { vehicleNumber: string; driverName: string; driverPhone?: string; routeId?: string; status?: string }) =>
+  create: (data: { vehicleNumber: string; driverName: string; driverPhone?: string; address?: string; routeId?: string; status?: string }) =>
     api.post<Lorry>('/lorries', data).then(r => r.data),
   update: (id: string, data: Partial<Lorry>) =>
     api.put<Lorry>(`/lorries/${id}`, data).then(r => r.data),
   loadMorningStock: (id: string, payload: { items: { productId: string; quantity: number; freeQuantity?: number }[]; notes?: string }) =>
     api.post<LorryLoading>(`/lorries/${id}/load`, payload).then(r => r.data),
+  returnStock: (id: string, payload: { items: { productId: string; quantity: number; freeQuantity?: number }[]; condition: 'GOOD' | 'SPOILED'; notes?: string }) =>
+    api.post<{ returnedUnits: number; condition: 'GOOD' | 'SPOILED'; vehicleNumber: string }>(`/lorries/${id}/return`, payload).then(r => r.data),
   unloadStock: (id: string, payload: { items: { productId: string; quantity: number; freeQuantity?: number }[]; notes?: string }) =>
     api.post<LorryLoading & { unloadedUnits: number }>(`/lorries/${id}/unload`, payload).then(r => r.data),
   getCurrentLoading: (id: string) =>
@@ -256,38 +258,6 @@ export const OrderService = {
   }) => api.post<Order>('/orders', payload).then(r => r.data),
   updateStatus: (id: string, status: string) =>
     api.patch<Order>(`/orders/${id}/status`, { status }).then(r => r.data)
-};
-
-export interface RepLiveLocation {
-  id: string;
-  username: string;
-  fullName: string;
-  phone?: string | null;
-  lorryId?: string | null;
-  lorry?: {
-    id: string;
-    vehicleNumber: string;
-    driverName: string;
-    route?: { id: string; name: string } | null;
-  } | null;
-  lastLatitude?: number | null;
-  lastLongitude?: number | null;
-  lastSpeed?: number | null;
-  lastLocationAt?: string | null;
-}
-
-export const LocationService = {
-  reportLocation: (payload: {
-    userId: string;
-    lorryId?: string;
-    latitude: number;
-    longitude: number;
-    accuracy?: number;
-    speed?: number | null;
-    recordedAt?: string;
-  }) => api.post('/rep-locations', payload).then(r => r.data),
-  getRepLocations: () =>
-    api.get<RepLiveLocation[]>('/rep-locations').then(r => r.data)
 };
 
 export interface ChequeStats {

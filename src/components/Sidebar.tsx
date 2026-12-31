@@ -2,7 +2,7 @@ import React from 'react';
 import {
   LayoutDashboard,
   Boxes,
-  Truck,
+  Store,
   Receipt,
   RotateCcw,
   Users,
@@ -20,7 +20,6 @@ import {
   Gift,
   LogOut,
   X,
-  MapPin,
   PanelLeftClose,
   PanelLeftOpen
 } from 'lucide-react';
@@ -75,10 +74,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'inventory', label: 'Warehouse Stock', icon: Boxes, badge: 'Step 1', badgeTone: 'step' },
         { id: 'suppliers', label: 'Suppliers', icon: Building2, badge: 'Stock In', badgeTone: 'inward' },
         { id: 'manufacturing', label: 'Manufacturing & BOM', icon: Factory, badge: 'Production', badgeTone: 'inward' },
-        { id: 'lorry-loading', label: 'Morning Lorry Load', icon: Truck, badge: 'Step 2', badgeTone: 'step' },
+        { id: 'lorry-loading', label: 'Send Stock to Outlets', icon: Store, badge: 'Step 2', badgeTone: 'step' },
         { id: 'bill-entry', label: 'Office Bill Entry', icon: Receipt, badge: 'Step 3', badgeTone: 'step' },
-        { id: 'lorry-settlement', label: 'Day Settlement', icon: RotateCcw, badge: 'Step 4', badgeTone: 'step' },
-        { id: 'live-map', label: 'Live Fleet Map', icon: MapPin, badge: 'GPS', badgeTone: 'inward' }
+        { id: 'lorry-settlement', label: 'Day Settlement', icon: RotateCcw, badge: 'Step 4', badgeTone: 'step' }
       ]
     },
     {
@@ -91,7 +89,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'pnl', label: 'Profit & Loss', icon: TrendingUp, badge: 'P&L', badgeTone: 'pnl' },
         { id: 'free-issues', label: 'Billed Free Issues', icon: Gift, badge: 'Promo', badgeTone: 'pnl' },
         { id: 'reports', label: 'Reports & Audit', icon: BarChart3 },
-        { id: 'settings', label: 'Fleet & Settings', icon: SettingsIcon }
+        { id: 'settings', label: 'Outlets & Settings', icon: SettingsIcon }
       ]
     }
   ];
@@ -137,7 +135,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 New Ransiri House of Bakers
               </h1>
               <span className="text-xs font-medium text-slate-400 block -mt-0.5">
-                Fleet &amp; Distribution
+                Manufacturing &amp; Outlets
               </span>
             </div>
           </div>
@@ -167,12 +165,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        {/* Fleet Route Live Status */}
+        {/* System status */}
         <div className="px-4.5 pt-3.5 pb-2">
           <div className="flex items-center justify-between px-3.5 py-1.5 bg-emerald-50/90 border border-emerald-200/60 rounded-xl text-xs font-semibold text-emerald-800">
             <span className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              3 Routes Active
+              Factory &amp; Outlets
             </span>
             <span className="text-[10px] font-bold px-1.5 py-0.5 bg-emerald-100/70 text-emerald-700 rounded-md tracking-wider uppercase">
               Online

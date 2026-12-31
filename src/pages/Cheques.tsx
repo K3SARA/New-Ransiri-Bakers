@@ -9,7 +9,7 @@ import {
   ArrowUpRight,
   RotateCcw,
   X,
-  Truck,
+  Store,
   User,
   AlertCircle,
   Edit2
@@ -281,7 +281,7 @@ export const Cheques: React.FC<ChequesProps> = ({ onViewInvoice, isActive }) => 
             Cheque Management
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Track, deposit, realize, and reconcile customer cheques collected by sales reps and office counters.
+            Track, deposit, realize, and reconcile customer cheques collected by outlets and the office.
           </p>
         </div>
 
@@ -437,7 +437,7 @@ export const Cheques: React.FC<ChequesProps> = ({ onViewInvoice, isActive }) => 
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by Cheque #, Bank, Customer, Route, Receipt #..."
+              placeholder="Search by Cheque #, Bank, Customer, Receipt #..."
               className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500"
             />
             {search && (
@@ -484,7 +484,7 @@ export const Cheques: React.FC<ChequesProps> = ({ onViewInvoice, isActive }) => 
             <p className="text-[11px] text-slate-400">
               {search || statusFilter !== 'ALL'
                 ? 'Try adjusting your search query or status filter.'
-                : 'When reps or office billing enters cheques, they will appear here automatically.'}
+                : 'When cashiers or office billing enters cheques, they will appear here automatically.'}
             </p>
           </div>
         ) : (
@@ -493,11 +493,11 @@ export const Cheques: React.FC<ChequesProps> = ({ onViewInvoice, isActive }) => 
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] uppercase tracking-wider font-bold text-slate-500">
                   <th className="py-3 px-4">Cheque Details</th>
-                  <th className="py-3 px-4">Customer & Route</th>
+                  <th className="py-3 px-4">Customer</th>
                   <th className="py-3 px-4">Maturity Date</th>
                   <th className="py-3 px-4 text-right">Amount</th>
                   <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Collector / Lorry</th>
+                  <th className="py-3 px-4">Collector / Outlet</th>
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
@@ -537,11 +537,6 @@ export const Cheques: React.FC<ChequesProps> = ({ onViewInvoice, isActive }) => 
                         <div className="text-[11px] text-slate-500 font-mono">
                           {chq.customer?.code} {chq.customer?.companyName ? `• ${chq.customer.companyName}` : ''}
                         </div>
-                        {chq.customer?.route && (
-                          <span className="inline-block text-[10px] px-1.5 py-0.2 bg-slate-100 text-slate-600 rounded font-medium mt-0.5">
-                            📍 {chq.customer.route.name}
-                          </span>
-                        )}
                       </td>
 
                       {/* Maturity Date */}
@@ -592,11 +587,11 @@ export const Cheques: React.FC<ChequesProps> = ({ onViewInvoice, isActive }) => 
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-1.5 text-slate-700 font-medium">
                           <User className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{chq.collectedBy || 'Sales Rep'}</span>
+                          <span>{chq.collectedBy || 'Cashier'}</span>
                         </div>
                         {chq.lorry && (
                           <div className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5 font-mono">
-                            <Truck className="w-3 h-3 text-slate-400" />
+                            <Store className="w-3 h-3 text-slate-400" />
                             <span>{chq.lorry.vehicleNumber}</span>
                           </div>
                         )}

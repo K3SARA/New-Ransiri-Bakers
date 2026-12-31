@@ -194,7 +194,7 @@ export const CustomerReceiptModal: React.FC<CustomerReceiptModalProps> = ({
                 <div>
                   <p className="font-black mb-2">Collected By:</p>
                   <div className="border-b-2 border-black w-28"></div>
-                  <p className="mt-0.5 text-[10px] font-black">{payment.collectedBy || 'Rep Sign'}</p>
+                  <p className="mt-0.5 text-[10px] font-black">{payment.collectedBy || 'Cashier Sign'}</p>
                 </div>
                 <div className="text-right">
                   <p className="font-black mb-2">Received By:</p>

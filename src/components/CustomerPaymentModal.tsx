@@ -7,7 +7,6 @@ import {
   CreditCard,
   FileText,
   ArrowRight,
-  Truck,
   Search,
   Store
 } from 'lucide-react';
@@ -589,14 +588,14 @@ export const CustomerPaymentModal: React.FC<CustomerPaymentModalProps> = ({
           {/* Section 5: Collection Channel & Personnel */}
           <div className="p-4 bg-white border border-slate-200/90 rounded-2xl space-y-3 shadow-sm">
             <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-              <Truck className="w-4 h-4 text-indigo-600" />
+              <Store className="w-4 h-4 text-indigo-600" />
               <span>Collection Channel & Collector</span>
             </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-[11px] font-semibold text-slate-600 block mb-1">
-                  Assigned Lorry / Route
+                  Assigned Outlet
                 </label>
                 <select
                   value={selectedLorryId}
@@ -614,7 +613,7 @@ export const CustomerPaymentModal: React.FC<CustomerPaymentModalProps> = ({
 
               <div>
                 <label className="text-[11px] font-semibold text-slate-600 block mb-1">
-                  Collected By (Rep / Staff)
+                  Collected By (Cashier / Staff)
                 </label>
                 <input
                   type="text"

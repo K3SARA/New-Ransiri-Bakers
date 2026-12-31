@@ -52,7 +52,6 @@ interface RepDirectReturnModalProps {
   products: Product[];
   lorryId: string;
   lorry?: Lorry | null;
-  routeId?: string;
   repId?: string;
   onReturnRecorded: (order: Order, creditAmount: number, customerId: string) => void;
 }
@@ -62,7 +61,7 @@ const COMMON_REASONS = [
   'Packaging Damaged',
   'Customer Overstock',
   'Mould / Quality Issue',
-  'Wrong Item Delivered'
+  'Wrong Item Given'
 ];
 
 export const RepDirectReturnModal: React.FC<RepDirectReturnModalProps> = ({
@@ -73,7 +72,6 @@ export const RepDirectReturnModal: React.FC<RepDirectReturnModalProps> = ({
   products,
   lorryId,
   lorry,
-  routeId,
   repId,
   onReturnRecorded
 }) => {
@@ -310,7 +308,7 @@ export const RepDirectReturnModal: React.FC<RepDirectReturnModalProps> = ({
     }
 
     if (!lorryId) {
-      setError('No active lorry selected for return collection.');
+      setError('No active outlet selected for return collection.');
       return;
     }
 
@@ -334,7 +332,6 @@ export const RepDirectReturnModal: React.FC<RepDirectReturnModalProps> = ({
         customerId: activeCustomer.id,
         items: [], // Direct return collection has 0 sales items
         returnItems: returnItemsPayload,
-        routeId: routeId || undefined,
         repId: repId || undefined,
         paymentMethod: 'CREDIT' as const,
         cashReceived: 0,
@@ -473,7 +470,7 @@ export const RepDirectReturnModal: React.FC<RepDirectReturnModalProps> = ({
                     type="text"
                     value={customerSearch}
                     onChange={e => setCustomerSearch(e.target.value)}
-                    placeholder="Search customer on route..."
+                    placeholder="Search customer..."
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
                     autoFocus
                   />
@@ -578,7 +575,7 @@ export const RepDirectReturnModal: React.FC<RepDirectReturnModalProps> = ({
                 <div className="p-2.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                      Deducts From Billed Rep
+                      Deducts From Billed Cashier
                     </span>
                     <span className="text-[10px] font-semibold text-slate-400">
                       {selectedProduct.sourceOrders.length === 1 ? 'Auto-matched' : `${selectedProduct.sourceOrders.length} bills`}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Check } from 'lucide-react';
-import { Customer, Route } from '../types';
-import { CustomerService, RouteService } from '../services/api';
+import { Customer } from '../types';
+import { CustomerService } from '../services/api';
 import { useCurrency } from '../context/CurrencyContext';
 
 interface CustomerModalProps {
@@ -9,37 +9,27 @@ interface CustomerModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSaved: (customer?: Customer) => void;
-  defaultRouteId?: string;
 }
 
 export const CustomerModal: React.FC<CustomerModalProps> = ({
   customer,
   isOpen,
   onClose,
-  onSaved,
-  defaultRouteId
+  onSaved
 }) => {
   const { currencyConfig } = useCurrency();
-  const [routes, setRoutes] = useState<Route[]>([]);
   const [formData, setFormData] = useState({
     name: '',
     companyName: '',
     phone: '',
     deliveryAddress: '',
     city: 'Local',
-    routeId: defaultRouteId || '',
     pricingTier: 'STANDARD',
     discountPercentage: '0',
     creditLimit: '50000'
   });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (isOpen) {
-      RouteService.getAll().then(setRoutes).catch(() => {});
-    }
-  }, [isOpen]);
 
   useEffect(() => {
     if (customer) {
@@ -49,7 +39,6 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
         phone: customer.phone,
         deliveryAddress: customer.deliveryAddress,
         city: customer.city,
-        routeId: customer.routeId || defaultRouteId || '',
         pricingTier: customer.pricingTier,
         discountPercentage: customer.discountPercentage.toString(),
         creditLimit: customer.creditLimit.toString()
@@ -61,14 +50,13 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
         phone: '',
         deliveryAddress: '',
         city: 'Local',
-        routeId: defaultRouteId || '',
         pricingTier: 'STANDARD',
         discountPercentage: '0',
         creditLimit: '50000'
       });
     }
     setError(null);
-  }, [customer, isOpen, defaultRouteId]);
+  }, [customer, isOpen]);
 
   const submittingRef = useRef(false);
 
@@ -79,12 +67,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
     if (submittingRef.current || loading) return;
 
     if (!formData.name || !formData.phone || !formData.deliveryAddress) {
-      setError('Please provide Client Name, Phone, and Delivery Address.');
-      return;
-    }
-
-    if (!formData.routeId || !formData.routeId.trim()) {
-      setError('Please select an Assigned Route. Every customer must belong to an active route.');
+      setError('Please provide Client Name, Phone, and Address.');
       return;
     }
 
@@ -101,7 +84,6 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
           phone: formData.phone,
           deliveryAddress: formData.deliveryAddress,
           city: formData.city,
-          routeId: formData.routeId.trim(),
           pricingTier: formData.pricingTier as any,
           discountPercentage: parseFloat(formData.discountPercentage || '0'),
           creditLimit: parseFloat(formData.creditLimit || '50000')
@@ -113,7 +95,6 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
           phone: formData.phone,
           deliveryAddress: formData.deliveryAddress,
           city: formData.city,
-          routeId: formData.routeId.trim(),
           pricingTier: formData.pricingTier as any,
           discountPercentage: parseFloat(formData.discountPercentage || '0'),
           creditLimit: parseFloat(formData.creditLimit || '50000')
@@ -195,7 +176,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
 
           <div>
             <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1">
-              Delivery Address / Retail Outlet Location *
+              Address *
             </label>
             <input
               type="text"
@@ -207,7 +188,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div>
             <div>
               <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1">
                 City / Town
@@ -219,33 +200,6 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
                 placeholder="Colombo"
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
               />
-            </div>
-            <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1">
-                Assigned Route * <span className="text-rose-500 font-bold">(Required)</span>
-              </label>
-              <select
-                required
-                value={formData.routeId}
-                onChange={e => setFormData({ ...formData, routeId: e.target.value })}
-                className={`w-full border rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0071E3] ${
-                  !formData.routeId
-                    ? 'bg-rose-50/50 border-rose-300 text-slate-700'
-                    : 'bg-slate-50 border-slate-200 text-slate-900'
-                }`}
-              >
-                <option value="" disabled>-- Select Route (Required) * --</option>
-                {routes.map(r => (
-                  <option key={r.id} value={r.id}>
-                    {r.name} ({r.code})
-                  </option>
-                ))}
-              </select>
-              {routes.length === 0 && (
-                <p className="text-[11px] text-amber-600 mt-1 font-medium">
-                  ⚠️ No routes exist yet. Please create a route in Settings &gt; Fleet.
-                </p>
-              )}
             </div>
           </div>
 

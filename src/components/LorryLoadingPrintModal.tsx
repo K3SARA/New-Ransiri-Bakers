@@ -7,7 +7,7 @@ import {
   Check,
   Loader2,
   Smartphone,
-  Truck,
+  Store,
   Calendar,
   Compass,
   User,
@@ -144,7 +144,7 @@ export const LorryLoadingPrintModal: React.FC<LorryLoadingPrintModalProps> = ({
                     ? 'bg-white text-blue-700 shadow-2xs font-bold'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
-                title="Full A4 Dispatch Sheet"
+                title="Full A4 Stock Sheet"
               >
                 <FileText className="w-3.5 h-3.5 text-slate-500" />
                 <span>A4 Sheet</span>
@@ -239,10 +239,10 @@ export const LorryLoadingPrintModal: React.FC<LorryLoadingPrintModalProps> = ({
               {/* Title */}
               <div className="border-t-2 border-black my-1.5" />
               <div className="text-center font-black text-xs py-0.5 tracking-wider">
-                *** MORNING LORRY LOAD SHEET ***
+                *** OUTLET STOCK SHEET ***
               </div>
               <div className="text-center font-bold text-[10.5px] text-black">
-                GATE PASS & DISPATCH NOTE
+                GATE PASS & STOCK NOTE
               </div>
               <div className="border-t border-black border-dashed my-1.5" />
 
@@ -257,14 +257,10 @@ export const LorryLoadingPrintModal: React.FC<LorryLoadingPrintModalProps> = ({
                   <span>Time: {timeFormatted}</span>
                 </div>
                 <div className="flex justify-between font-bold">
-                  <span>Lorry: {loading.lorry?.vehicleNumber}</span>
-                  <span>Driver: {loading.lorry?.driverName}</span>
+                  <span>Outlet: {loading.lorry?.vehicleNumber}</span>
+                  <span>Manager: {loading.lorry?.driverName}</span>
                 </div>
-                {loading.lorry?.route?.name && (
-                  <div>
-                    <span className="font-semibold">Route:</span> {loading.lorry.route.name}
-                  </div>
-                )}
+                {loading.lorry?.address && <div>{loading.lorry.address}</div>}
               </div>
 
               {/* Items Table */}
@@ -343,20 +339,20 @@ export const LorryLoadingPrintModal: React.FC<LorryLoadingPrintModalProps> = ({
                 <div className="flex justify-between items-end">
                   <div>
                     <div className="w-28 border-b border-black" />
-                    <span className="font-bold block mt-0.5">Dispatched By</span>
+                    <span className="font-bold block mt-0.5">Sent By</span>
                     <span className="text-[10px] text-black">Warehouse Keeper</span>
                   </div>
                   <div className="text-right">
                     <div className="w-28 border-b border-black ml-auto" />
                     <span className="font-bold block mt-0.5">Received By</span>
-                    <span className="text-[10px] text-black">{loading.lorry?.driverName || 'Driver / Rep'}</span>
+                    <span className="text-[10px] text-black">{loading.lorry?.driverName || 'Outlet Manager'}</span>
                   </div>
                 </div>
               </div>
 
               {/* Footer Notice */}
               <div className="text-center pt-2 text-[10px] font-semibold text-black border-t border-black border-dashed mt-2">
-                <div>*** VERIFIED FOR MORNING ROUTE ***</div>
+                <div>*** CHECKED AND SENT TO OUTLET ***</div>
                 <div>New Ransiri House of Bakers</div>
               </div>
             </div>
@@ -368,14 +364,14 @@ export const LorryLoadingPrintModal: React.FC<LorryLoadingPrintModalProps> = ({
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase bg-blue-100 text-blue-800">
-                      GATE PASS / DISPATCH NOTE
+                      GATE PASS / STOCK NOTE
                     </span>
                     <span className="text-xs font-mono font-bold text-slate-500">
                       #{loading.loadingNumber}
                     </span>
                   </div>
                   <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-                    Morning Lorry Loading Sheet
+                    Outlet Stock Sheet
                   </h1>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Date: <strong className="text-slate-800">{dateFormatted}</strong> • Time: <strong className="text-slate-800">{timeFormatted}</strong>
@@ -406,15 +402,15 @@ export const LorryLoadingPrintModal: React.FC<LorryLoadingPrintModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50/80 p-3.5 rounded-2xl border border-slate-200/80 text-xs">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5 flex items-center gap-1">
-                    <Truck className="w-3 h-3 text-blue-600" /> Vehicle Assigned
+                    <Store className="w-3 h-3 text-blue-600" /> Outlet
                   </span>
                   <p className="font-bold text-sm text-slate-900">{loading.lorry?.vehicleNumber}</p>
-                  <p className="text-slate-500 text-[11px]">Delivery Fleet Lorry</p>
+                  <p className="text-slate-500 text-[11px]">{loading.lorry?.address || 'Outlet'}</p>
                 </div>
 
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5 flex items-center gap-1">
-                    <User className="w-3 h-3 text-emerald-600" /> Driver / Sales Rep
+                    <User className="w-3 h-3 text-emerald-600" /> Outlet Manager
                   </span>
                   <p className="font-bold text-sm text-slate-900">{loading.lorry?.driverName}</p>
                   <p className="text-slate-500 font-mono text-[11px]">Tel: {loading.lorry?.driverPhone || '—'}</p>
@@ -422,10 +418,9 @@ export const LorryLoadingPrintModal: React.FC<LorryLoadingPrintModalProps> = ({
 
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5 flex items-center gap-1">
-                    <Compass className="w-3 h-3 text-indigo-600" /> Route & Status
+                    <Compass className="w-3 h-3 text-indigo-600" /> Status
                   </span>
-                  <p className="font-bold text-sm text-slate-900">{loading.lorry?.route?.name || 'Local Route'}</p>
-                  <p className="text-emerald-700 font-bold text-[11px] uppercase">● Status: {loading.status}</p>
+                  <p className="text-emerald-700 font-bold text-sm uppercase">● {loading.status}</p>
                 </div>
               </div>
 
@@ -483,10 +478,10 @@ export const LorryLoadingPrintModal: React.FC<LorryLoadingPrintModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                 <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 text-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                    Dispatch Notes / Instructions:
+                    Notes:
                   </span>
                   <p className="text-slate-700 italic">
-                    {loading.notes || 'Goods dispatched in good condition for daily sales route.'}
+                    {loading.notes || 'Goods sent in good condition.'}
                   </p>
                 </div>
 
@@ -516,14 +511,14 @@ export const LorryLoadingPrintModal: React.FC<LorryLoadingPrintModalProps> = ({
               <div className="pt-8 grid grid-cols-3 gap-6 text-center text-xs">
                 <div>
                   <div className="border-b border-slate-300 pb-8" />
-                  <span className="font-bold text-slate-800 block mt-1.5">Dispatched By</span>
-                  <span className="text-[11px] text-slate-400">Warehouse Dispatcher</span>
+                  <span className="font-bold text-slate-800 block mt-1.5">Sent By</span>
+                  <span className="text-[11px] text-slate-400">Warehouse Storekeeper</span>
                 </div>
 
                 <div>
                   <div className="border-b border-slate-300 pb-8" />
                   <span className="font-bold text-slate-800 block mt-1.5">Received By</span>
-                  <span className="text-[11px] text-slate-400">{loading.lorry?.driverName || 'Driver / Sales Rep'}</span>
+                  <span className="text-[11px] text-slate-400">{loading.lorry?.driverName || 'Outlet Manager'}</span>
                 </div>
 
                 <div>

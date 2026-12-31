@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Receipt,
-  Truck,
+  Store,
   Plus,
   Trash2,
   CheckCircle2,
@@ -465,9 +465,8 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
     return Array.from(map.values());
   }, [customerBilledProducts, billItems, warehouseProducts]);
 
-  // Auto-filter customers belonging to this lorry's route first, then rest
-  const routeCustomers = customers.filter(c => selectedLorry?.routeId && c.routeId === selectedLorry.routeId);
-  const otherCustomers = customers.filter(c => !selectedLorry?.routeId || c.routeId !== selectedLorry.routeId);
+  // The shared walk-in record is offered as its own option
+  const accountCustomers = customers.filter(c => c.code !== 'WALK-IN');
 
   // Available stock items depending on mode
   interface AvailableItem {
@@ -729,11 +728,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
 
     if (billMode === 'LORRY') {
       if (!selectedLorryId) {
-        setErrorMessage('Please select an active lorry.');
-        return;
-      }
-      if (!selectedLorry?.routeId) {
-        setErrorMessage(`Lorry ${selectedLorry?.vehicleNumber || 'Selected'} has no assigned route. Please assign a route in Settings > Fleet before billing.`);
+        setErrorMessage('Please select an active outlet.');
         return;
       }
     }
@@ -757,7 +752,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
       const totalAvailable = (itemInfo?.stock || 0) + (itemInfo?.freeStock || 0);
       if (!itemInfo || totalAvailable < totalUnits) {
         setErrorMessage(
-          `Insufficient ${billMode === 'LORRY' ? `stock on Lorry ${selectedLorry?.vehicleNumber}` : 'Central Warehouse stock'} for "${itemInfo?.name || 'Selected Item'}". Only ${itemInfo?.stock || 0} paid + ${itemInfo?.freeStock || 0} free (${totalAvailable} total) units available, bill requires ${line.quantity} sold + ${line.freeQuantity || 0} free (${totalUnits} total).`
+          `Insufficient ${billMode === 'LORRY' ? `stock at ${selectedLorry?.vehicleNumber}` : 'Central Warehouse stock'} for "${itemInfo?.name || 'Selected Item'}". Only ${itemInfo?.stock || 0} paid + ${itemInfo?.freeStock || 0} free (${totalAvailable} total) units available, bill requires ${line.quantity} sold + ${line.freeQuantity || 0} free (${totalUnits} total).`
         );
         return;
       }
@@ -829,7 +824,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
         const settleNote = previousBillsPayload ? ` + Cleared Prev Bill (${formatMoney(previousBillsPayload[0].amount)})` : '';
         const returnNote = returnAmount > 0 ? ` (Deducted ${totalReturnUnits} returned units: -${formatMoney(returnAmount)})` : '';
         setSuccessMessage(
-          `Lorry Bill #${paperBillNumber || createdOrder.orderNumber} successfully entered for ${createdOrder.customer.name}! (${totalBilledUnits} paid + ${totalFreeUnits} free units deducted from lorry)${returnNote}${settleNote}`
+          `Outlet Bill #${paperBillNumber || createdOrder.orderNumber} successfully entered for ${createdOrder.customer.name}! (${totalBilledUnits} paid + ${totalFreeUnits} free units deducted from outlet)${returnNote}${settleNote}`
         );
       } else {
         // WALK_IN mode: deducts directly from warehouse stock
@@ -902,7 +897,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
               Sales Bill Entry
             </h1>
-            <InfoTooltip text="Issue sales bills for driver lorry deliveries or direct walk-in / counter customers." />
+            <InfoTooltip text="Issue sales bills for outlets or direct walk-in / counter customers." />
           </div>
         </div>
 
@@ -924,9 +919,9 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
             : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
             }`}
         >
-          <Truck className="w-4.5 h-4.5 shrink-0" />
-          <span>🚚 Lorry Route Delivery Bill</span>
-          <InfoTooltip text="Driver paper slip entry • Deducts from lorry floating stock" />
+          <Store className="w-4.5 h-4.5 shrink-0" />
+          <span>🏪 Outlet Bill</span>
+          <InfoTooltip text="Bill made at an outlet • Deducts from outlet stock" />
         </button>
 
         <button
@@ -963,30 +958,18 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
         <div className="bg-white p-3.5 sm:p-4 rounded-3xl border border-slate-200/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-              <Truck className="w-5 h-5" />
+              <Store className="w-5 h-5" />
             </div>
             <div>
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
-                Active Driver Lorry
+                Active Outlet
               </span>
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="text-sm font-bold text-slate-900">{selectedLorry?.vehicleNumber}</span>
                 <span className="text-xs text-slate-500">• {selectedLorry?.driverName}</span>
-                <span className={`text-xs font-semibold truncate ${!selectedLorry?.routeId ? 'text-amber-700 bg-amber-100 px-2 py-0.5 rounded-md font-bold' : 'text-blue-600'}`}>
-                  ({selectedLorry?.route?.name || '⚠️ No Route Assigned'})
-                </span>
               </div>
             </div>
           </div>
-
-          {billMode === 'LORRY' && selectedLorry && !selectedLorry.routeId && (
-            <div className="w-full mt-2 p-2.5 bg-amber-50 border border-amber-300 rounded-xl flex items-center gap-2 text-amber-900 text-xs">
-              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
-              <span>
-                <strong>Warning:</strong> Lorry {selectedLorry.vehicleNumber} has no assigned route. Assign a route in Settings &gt; Fleet Management before creating lorry bills.
-              </span>
-            </div>
-          )}
 
           <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 sm:pb-0">
             {lorries.map((lorry) => {
@@ -1017,7 +1000,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
               <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider">
                 Direct Warehouse Sales Counter
               </span>
-              <InfoTooltip text="Items billed here are issued on-the-spot and deducted directly from Central Warehouse stock (no lorry loading required)." />
+              <InfoTooltip text="Items billed here are issued on-the-spot and deducted directly from Central Warehouse stock (not from an outlet)." />
             </div>
           </div>
           <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-100/70 px-2.5 py-0.5 rounded-lg border border-emerald-200/60 hidden sm:inline-block">
@@ -1042,7 +1025,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
                   <span>{billMode === 'LORRY' ? 'Bill Details' : 'Walk-in Counter Sale Details'}</span>
                   <span className="inline-block ml-1.5 align-middle">
                     <InfoTooltip text={billMode === 'LORRY'
-                      ? 'Paper bill slip reference number brought by driver & customer selection'
+                      ? 'Paper bill number (if any) and customer'
                       : 'Desk counter receipt & retail account selection'} />
                   </span>
                 </h2>
@@ -1098,7 +1081,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
                   <>
                     <option value="walk-in">⚡ Walk-in / Cash Customer (Direct Counter)</option>
                     <optgroup label="Registered Account Holders (Visiting Counter)">
-                      {customers.map((c) => (
+                      {accountCustomers.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.code} - {c.name} {c.discountPercentage > 0 ? `(${c.discountPercentage}% Disc)` : ''}
                         </option>
@@ -1108,19 +1091,14 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
                 ) : (
                   <>
                     <option value="">-- Choose Retail Customer --</option>
-                    {!selectedLorry?.routeId ? (
-                      <option value="" disabled>⚠️ Selected lorry has no assigned route</option>
-                    ) : routeCustomers.length === 0 ? (
-                      <option value="" disabled>No customers registered on {selectedLorry?.route?.name || 'this route'}</option>
-                    ) : (
-                      <optgroup label={`Route Customers (${selectedLorry?.route?.name || 'Route'})`}>
-                        {routeCustomers.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.code} - {c.name} {c.discountPercentage > 0 ? `(${c.discountPercentage}% Disc)` : ''}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
+                    <option value="walk-in">⚡ Walk-in Cash Customer (paid in full)</option>
+                    <optgroup label="Registered Customers">
+                      {accountCustomers.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.code} - {c.name} {c.discountPercentage > 0 ? `(${c.discountPercentage}% Disc)` : ''}
+                        </option>
+                      ))}
+                    </optgroup>
                   </>
                 )}
               </select>
@@ -1146,7 +1124,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
                       Bill-To-Bill Knock-off
                     </span>
                     <span className="text-xs font-bold text-slate-800">
-                      Unpaid Previous Delivery Bill Found
+                      Unpaid Previous Bill Found
                     </span>
                   </div>
                   <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -1244,7 +1222,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
               <div>
                 <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
                   <ShoppingBag className="w-4 h-4 text-purple-600 inline-block mr-1.5 -mt-0.5" />
-                  <span>{billMode === 'LORRY' ? 'Items Sold From Lorry Stock' : 'Items Sold From Central Warehouse'}</span>
+                  <span>{billMode === 'LORRY' ? 'Items Sold From Outlet Stock' : 'Items Sold From Central Warehouse'}</span>
                   <span className="inline-block ml-1.5 align-middle">
                     <InfoTooltip text="Line-by-line items, paid quantities, free promotional units, and item discounts" />
                   </span>
@@ -1258,7 +1236,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
               <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
               <span>
                 {billMode === 'LORRY'
-                  ? 'This lorry has no floating stock loaded. Please perform a Morning Lorry Loading first.'
+                  ? 'This outlet has no stock. Please perform a stock transfer first.'
                   : 'Central Warehouse has 0 finished products in stock.'}
               </span>
             </div>
@@ -1305,11 +1283,11 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
                             className="w-full bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 truncate shadow-2xs transition cursor-pointer"
                           >
                             <option value="">
-                              {billMode === 'LORRY' ? '-- Select Item on Lorry --' : '-- Select Item in Warehouse --'}
+                              {billMode === 'LORRY' ? '-- Select Item at Outlet --' : '-- Select Item in Warehouse --'}
                             </option>
                             {availableItems.map((s) => (
                               <option key={s.productId} value={s.productId}>
-                                {s.name} ({billMode === 'LORRY' ? 'Lorry' : 'Warehouse'}: {s.stock} paid + {s.freeStock} free)
+                                {s.name} ({billMode === 'LORRY' ? 'Outlet' : 'Warehouse'}: {s.stock} paid + {s.freeStock} free)
                                 {s.freeRatioBuy && s.freeRatioBuy > 0 && s.freeRatioGet
                                   ? ` ★ Buy ${s.freeRatioBuy}+${s.freeRatioGet} Free`
                                   : ''} - {formatMoney(s.unitPrice)}
@@ -1567,7 +1545,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
                   <CreditCard className="w-4 h-4 text-emerald-600 inline-block mr-1.5 -mt-0.5" />
                   <span>Payment Method & Cash Settlement</span>
                   <span className="inline-block ml-1.5 align-middle">
-                    <InfoTooltip text="Record driver cash collections, cheque payments or client credit balances" />
+                    <InfoTooltip text="Record cash collections, cheque payments or client credit balances" />
                   </span>
                 </h3>
               </div>
@@ -1728,7 +1706,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
               {/* Units Count */}
               <div>
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Dispatched Units
+                  Units Sold
                 </span>
                 <span className="text-sm font-mono font-bold text-slate-800">
                   {totalBilledUnits} Paid
@@ -1859,13 +1837,13 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
           <div className="flex items-center gap-2.5">
             <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${billMode === 'LORRY' ? 'bg-blue-50 text-blue-600' : 'bg-emerald-50 text-emerald-600'
               }`}>
-              {billMode === 'LORRY' ? <Truck className="w-4 h-4" /> : <Building2 className="w-4 h-4" />}
+              {billMode === 'LORRY' ? <Store className="w-4 h-4" /> : <Building2 className="w-4 h-4" />}
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                <span>{billMode === 'LORRY' ? `Stock Left in ${selectedLorry?.vehicleNumber || 'Lorry'}` : 'Central Warehouse Stock'}</span>
+                <span>{billMode === 'LORRY' ? `Stock Left in ${selectedLorry?.vehicleNumber || 'Outlet'}` : 'Central Warehouse Stock'}</span>
                 <InfoTooltip text={billMode === 'LORRY'
-                  ? 'Real-time floating stock currently loaded and remaining in this lorry.'
+                  ? 'Stock this outlet has right now.'
                   : 'Current available stock in the central warehouse.'} />
               </h3>
             </div>
@@ -1914,7 +1892,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
           </div>
         ) : (
           <div className="text-center py-8 text-xs text-slate-400">
-            {billMode === 'LORRY' ? 'Lorry has 0 items remaining.' : 'Warehouse has 0 items in stock.'}
+            {billMode === 'LORRY' ? 'Outlet has 0 items remaining.' : 'Warehouse has 0 items in stock.'}
           </div>
         )}
       </div>
@@ -1926,7 +1904,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
               <span>{recentViewMode === 'BILLS' ? 'Recent Bills Recorded' : 'Billed Free Issues (Item-Wise)'}</span>
               <InfoTooltip text={recentViewMode === 'BILLS'
-                ? 'Bills brought by drivers and direct counter sales saved in the system today.'
+                ? 'Outlet bills and direct counter sales saved in the system today.'
                 : "Item-wise breakdown of promotional free issues given on today's bills."} />
             </h3>
           </div>
@@ -1990,7 +1968,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
                       <td className="py-3.5 px-3.5 text-slate-700">
                         {order.lorry ? (
                           <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
-                            <Truck className="w-3.5 h-3.5 text-blue-500" />
+                            <Store className="w-3.5 h-3.5 text-blue-500" />
                             {order.lorry.vehicleNumber} ({order.lorry.driverName.split(' ')[0]})
                           </span>
                         ) : (
@@ -2027,7 +2005,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
                           <button
                             onClick={() => onViewInvoice(order)}
                             className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                            title="View Delivery Receipt"
+                            title="View Receipt"
                           >
                             <Eye className="w-4 h-4" />
                           </button>
@@ -2155,7 +2133,7 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
                                           <th className="py-1.5 px-2">System Bill #</th>
                                           <th className="py-1.5 px-2">Paper Slip #</th>
                                           <th className="py-1.5 px-2">Customer</th>
-                                          <th className="py-1.5 px-2">Lorry / Channel</th>
+                                          <th className="py-1.5 px-2">Outlet</th>
                                           <th className="py-1.5 px-2 text-right">Paid Qty</th>
                                           <th className="py-1.5 px-2 text-right">Standard Free</th>
                                           <th className="py-1.5 px-2 text-right text-amber-800">Extra Free</th>
@@ -2302,7 +2280,6 @@ export const BillEntry: React.FC<BillEntryProps> = ({ onViewInvoice, isActive = 
         customer={null}
         isOpen={showAddCustomerModal}
         onClose={() => setShowAddCustomerModal(false)}
-        defaultRouteId={selectedLorry?.routeId || undefined}
         onSaved={async (newCust: any) => {
           try {
             const updated = await CustomerService.getAll();

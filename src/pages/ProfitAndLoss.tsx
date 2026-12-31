@@ -7,7 +7,7 @@ import {
   Calendar,
   Download,
   Printer,
-  Truck,
+  Store,
   Building2,
   Package,
   Search,
@@ -97,7 +97,7 @@ export const ProfitAndLoss: React.FC<ProfitAndLossProps> = ({ isActive }) => {
       ['Gross Profit', m(sm.grossProfit)],
       ['Gross Profit Margin', pct(sm.grossProfitMargin)],
       ['Operating Expenses (OPEX)', `(${m(sm.totalExpenses)})`],
-      ['   – Fleet Running Costs', m(sm.fleetExpenses)],
+      ['   – Outlet Running Costs', m(sm.fleetExpenses)],
       ['   – Warehouse Overhead', m(sm.overheadExpenses)],
       ['Net Operating Profit', m(netOp)],
       ['Net Profit Margin', pct(sm.netProfitMargin)],
@@ -123,7 +123,7 @@ export const ProfitAndLoss: React.FC<ProfitAndLossProps> = ({ isActive }) => {
           rows: statementRows
         },
         {
-          title: 'Channel / Fleet Profitability',
+          title: 'Outlet Profitability',
           columns: [
             { label: 'Channel' }, { label: 'Bills', align: 'right' }, { label: 'Net Revenue', align: 'right' },
             { label: 'COGS', align: 'right' }, { label: 'Promo Cost', align: 'right' }, { label: 'Total Cost', align: 'right' },
@@ -156,7 +156,7 @@ export const ProfitAndLoss: React.FC<ProfitAndLossProps> = ({ isActive }) => {
     if (!report) return;
 
     let csv = 'data:text/csv;charset=utf-8,';
-    csv += '=== DISTRIBUTION PROFIT & LOSS STATEMENT ===\n';
+    csv += '=== PROFIT & LOSS STATEMENT ===\n';
     csv += `Period: ${new Date(report.period.from).toLocaleDateString()} to ${new Date(report.period.to).toLocaleDateString()}\n\n`;
 
     csv += 'FINANCIAL STATEMENT SUMMARY\n';
@@ -171,7 +171,7 @@ export const ProfitAndLoss: React.FC<ProfitAndLossProps> = ({ isActive }) => {
     csv += `Gross Profit,${report.summary.grossProfit}\n`;
     csv += `Gross Profit Margin %,${report.summary.grossProfitMargin.toFixed(2)}%\n`;
     csv += `Operating Expenditures (OPEX),${report.summary.totalExpenses || 0}\n`;
-    csv += `  - Fleet Running Costs,${report.summary.fleetExpenses || 0}\n`;
+    csv += `  - Outlet Running Costs,${report.summary.fleetExpenses || 0}\n`;
     csv += `  - Warehouse Overhead,${report.summary.overheadExpenses || 0}\n`;
     csv += `Net Operating Profit,${report.summary.netOperatingProfit !== undefined ? report.summary.netOperatingProfit : report.summary.grossProfit}\n`;
     csv += `Net Profit Margin %,${(report.summary.netProfitMargin || 0).toFixed(2)}%\n`;
@@ -182,7 +182,7 @@ export const ProfitAndLoss: React.FC<ProfitAndLossProps> = ({ isActive }) => {
     }
     csv += `Credit Receivables,${report.summary.creditReceivables}\n\n`;
 
-    csv += 'CHANNEL / FLEET PROFITABILITY\n';
+    csv += 'OUTLET PROFITABILITY\n';
     csv += 'Channel,Bills,Net Revenue,COGS,Promotional Cost,Total Cost,Expenses,Gross Profit,Net Profit,Margin %\n';
     report.channelBreakdown.forEach((c: any) => {
       csv += `"${c.channelName}",${c.billsCount},${c.netRevenue},${c.cogs},${c.freeIssueCost},${c.totalCost},${c.expenses || 0},${c.grossProfit},${c.netProfit !== undefined ? c.netProfit : c.grossProfit},${c.margin.toFixed(2)}%\n`;
@@ -382,10 +382,10 @@ export const ProfitAndLoss: React.FC<ProfitAndLossProps> = ({ isActive }) => {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h2 className="text-sm sm:text-base font-bold text-slate-900 uppercase tracking-wider">
-                  Distributor Income Statement
+                  Income Statement
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Standard GAAP single-tier profit breakdown for wholesale distribution operations.
+                  Standard GAAP single-tier profit breakdown for manufacturing and outlet sales.
                 </p>
               </div>
               <span className="text-xs font-mono font-bold bg-slate-100 text-slate-600 px-3 py-1 rounded-xl">
@@ -491,8 +491,8 @@ export const ProfitAndLoss: React.FC<ProfitAndLossProps> = ({ isActive }) => {
                 </div>
                 <div className="flex justify-between items-center pl-3 text-slate-700">
                   <span className="flex items-center gap-1.5 font-sans text-xs">
-                    <Truck className="w-3.5 h-3.5 text-amber-500" />
-                    Fleet Running Costs (Fuel, Driver Allowance, Repairs)
+                    <Store className="w-3.5 h-3.5 text-amber-500" />
+                    Outlet Running Costs
                   </span>
                   <span className="font-semibold text-slate-900">
                     {formatMoney(report.summary.fleetExpenses || 0)}
@@ -562,10 +562,10 @@ export const ProfitAndLoss: React.FC<ProfitAndLossProps> = ({ isActive }) => {
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                <Truck className="w-4 h-4 text-blue-600" />
-                Fleet & Channel Profitability Breakdown
+                <Store className="w-4 h-4 text-blue-600" />
+                Outlet Profitability Breakdown
               </h2>
-              <span className="text-xs text-slate-400">3 Lorries + Warehouse Counter</span>
+              <span className="text-xs text-slate-400">Outlets + Warehouse Counter</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -591,7 +591,7 @@ export const ProfitAndLoss: React.FC<ProfitAndLossProps> = ({ isActive }) => {
                             {isCounter ? (
                               <Building2 className="w-5 h-5 stroke-[2.2]" />
                             ) : (
-                              <Truck className="w-5 h-5 stroke-[2.2]" />
+                              <Store className="w-5 h-5 stroke-[2.2]" />
                             )}
                           </div>
                           <div className="min-w-0">
@@ -624,7 +624,7 @@ export const ProfitAndLoss: React.FC<ProfitAndLossProps> = ({ isActive }) => {
                         </span>
                         <span className="text-[11px] text-slate-400">•</span>
                         <span className="text-[11px] font-medium text-slate-500 truncate">
-                          {isCounter ? 'Walk-in / Direct' : 'Route Distribution'}
+                          {isCounter ? 'Walk-in / Direct' : 'Outlet Sales'}
                         </span>
                       </div>
                     </div>
@@ -656,7 +656,7 @@ export const ProfitAndLoss: React.FC<ProfitAndLossProps> = ({ isActive }) => {
                         <div className="flex items-center justify-between text-xs pt-1.5 border-t border-slate-200/60">
                           <span className="text-rose-600 font-medium flex items-center gap-1">
                             <TrendingDown className="w-3 h-3 text-rose-500" />
-                            Route Running Costs
+                            Outlet Running Costs
                           </span>
                           <span className="font-mono text-rose-600 font-bold">
                             -{formatMoney(channel.expenses)}

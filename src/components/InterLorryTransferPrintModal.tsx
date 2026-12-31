@@ -1,5 +1,5 @@
 import React from 'react';
-import { Printer, X, Truck, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Printer, X, Store, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { LorryTransfer } from '../types';
 import { useCurrency } from '../context/CurrencyContext';
 import ransiriLogo from '../assets/new-ransiri-logo.png';
@@ -40,11 +40,11 @@ export const InterLorryTransferPrintModal: React.FC<InterLorryTransferPrintModal
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/80 print:hidden">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200/60 flex items-center justify-center text-indigo-600">
-              <Truck className="w-5 h-5" />
+              <Store className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-900 text-base">Inter-Lorry Transfer Voucher</h3>
-              <p className="text-xs text-slate-500">Official on-route vehicle stock handover slip</p>
+              <h3 className="font-bold text-slate-900 text-base">Outlet Transfer Voucher</h3>
+              <p className="text-xs text-slate-500">Outlet stock handover slip</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -76,9 +76,9 @@ export const InterLorryTransferPrintModal: React.FC<InterLorryTransferPrintModal
               />
             </div>
             <h1 className="text-xl font-black text-slate-900 tracking-tight uppercase">
-              DISTRIBUTOR FLEET CONSOLE
+              NEW RANSIRI HOUSE OF BAKERS
             </h1>
-            <p className="text-xs text-slate-600 font-medium">Authorized On-Route Stock Transfer Gate Pass</p>
+            <p className="text-xs text-slate-600 font-medium">Outlet Stock Transfer Note</p>
             
             <div className="mt-3 inline-block px-3 py-1 bg-indigo-50 print:bg-slate-100 border border-indigo-200 print:border-slate-300 rounded-lg">
               <span className="text-xs font-mono font-bold text-indigo-900 print:text-black tracking-wider">
@@ -88,7 +88,7 @@ export const InterLorryTransferPrintModal: React.FC<InterLorryTransferPrintModal
 
             {transfer.paperSlipNumber && (
               <div className="mt-1 text-xs text-slate-600 font-mono font-semibold">
-                Driver Physical Note: <span className="text-slate-900 font-bold">{transfer.paperSlipNumber}</span>
+                Paper Note: <span className="text-slate-900 font-bold">{transfer.paperSlipNumber}</span>
               </div>
             )}
             <div className="text-[11px] text-slate-500 mt-1 font-mono">{formattedDate}</div>
@@ -105,13 +105,8 @@ export const InterLorryTransferPrintModal: React.FC<InterLorryTransferPrintModal
                 {transfer.fromLorry?.vehicleNumber}
               </div>
               <div className="text-slate-600 font-medium">
-                Driver: <span className="text-slate-900">{transfer.fromLorry?.driverName}</span>
+                Manager: <span className="text-slate-900">{transfer.fromLorry?.driverName}</span>
               </div>
-              {transfer.fromLorry?.route && (
-                <div className="text-slate-500 text-[11px]">
-                  Route: {transfer.fromLorry.route.name}
-                </div>
-              )}
             </div>
 
             {/* Receiving Lorry */}
@@ -123,13 +118,8 @@ export const InterLorryTransferPrintModal: React.FC<InterLorryTransferPrintModal
                 {transfer.toLorry?.vehicleNumber}
               </div>
               <div className="text-slate-600 font-medium">
-                Driver: <span className="text-slate-900">{transfer.toLorry?.driverName}</span>
+                Manager: <span className="text-slate-900">{transfer.toLorry?.driverName}</span>
               </div>
-              {transfer.toLorry?.route && (
-                <div className="text-slate-500 text-[11px]">
-                  Route: {transfer.toLorry.route.name}
-                </div>
-              )}
             </div>
           </div>
 
@@ -205,13 +195,13 @@ export const InterLorryTransferPrintModal: React.FC<InterLorryTransferPrintModal
           <div className="grid grid-cols-3 gap-3 pt-6 border-t-2 border-dashed border-slate-300 text-center text-xs text-slate-600">
             <div>
               <div className="h-10 border-b border-slate-400 mb-1.5" />
-              <span className="font-bold text-slate-900 block">Driver A (Handed Over)</span>
+              <span className="font-bold text-slate-900 block">Outlet A (Handed Over)</span>
               <span className="text-[10px] text-slate-500">{transfer.fromLorry?.driverName}</span>
             </div>
 
             <div>
               <div className="h-10 border-b border-slate-400 mb-1.5" />
-              <span className="font-bold text-slate-900 block">Driver B (Received)</span>
+              <span className="font-bold text-slate-900 block">Outlet B (Received)</span>
               <span className="text-[10px] text-slate-500">{transfer.toLorry?.driverName}</span>
             </div>
 
@@ -225,7 +215,7 @@ export const InterLorryTransferPrintModal: React.FC<InterLorryTransferPrintModal
           </div>
 
           <div className="mt-6 text-center text-[10px] text-slate-400 font-mono print:text-slate-600">
-            Both drivers must verify physical count prior to signing. Retain copy for evening warehouse stock settlement.
+            Both outlets must check the count before signing.
           </div>
         </div>
 

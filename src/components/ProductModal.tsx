@@ -138,7 +138,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             <p className="text-xs text-slate-400 mt-0.5">
               {formData.isRawMaterial 
                 ? 'Manufacturing ingredient or packaging component (no selling price)' 
-                : 'Sellable product for sales bills and delivery fleet'}
+                : 'Sellable product for sales bills and outlets'}
             </p>
           </div>
           <button

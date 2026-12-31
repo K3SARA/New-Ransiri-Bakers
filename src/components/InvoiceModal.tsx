@@ -295,7 +295,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <div className="text-center font-black text-xs sm:text-[13.5px] py-0.5 tracking-wider text-black">
                 {order.items.length === 0 && order.returns && order.returns.length > 0
                   ? '*** RETURN COLLECTION / CREDIT NOTE ***'
-                  : '*** SALES BILL / DELIVERY SLIP ***'}
+                  : '*** SALES BILL / RECEIPT ***'}
               </div>
               <div className="border-t-2 border-black border-dashed my-1.5" />
 
@@ -311,14 +311,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </div>
                 {order.lorry && (
                   <div>
-                    <span className="font-black">Lorry:</span> {order.lorry.vehicleNumber} ({order.lorry.driverName})
+                    <span className="font-black">Outlet:</span> {order.lorry.vehicleNumber} ({order.lorry.driverName})
                   </div>
                 )}
-                {(order.route?.name || order.lorry?.route?.name) && (
-                  <div>
-                    <span className="font-black">Route:</span> {order.route?.name || order.lorry?.route?.name}
-                  </div>
-                )}
+                {order.lorry?.address && <div>{order.lorry.address}</div>}
               </div>
 
               {/* Customer Box */}
@@ -481,9 +477,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <div className="mt-4 pt-2 border-t-2 border-black border-dashed text-xs sm:text-[13px] space-y-3 font-bold text-black">
                 <div className="flex justify-between items-end gap-2">
                   <div>
-                    <p className="font-black mb-3">Delivered By:</p>
+                    <p className="font-black mb-3">Issued By:</p>
                     <div className="border-b-2 border-black w-28"></div>
-                    <p className="mt-0.5 text-[10px] font-black">{order.lorry?.driverName || 'Driver Sign'}</p>
+                    <p className="mt-0.5 text-[10px] font-black">{order.lorry?.driverName || 'Signature'}</p>
                   </div>
                   <div className="text-right">
                     <p className="font-black mb-3">Received By:</p>
@@ -507,7 +503,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <div className="flex flex-col sm:flex-row justify-between items-start gap-3 border-b-2 border-black pb-4">
                 <div>
                   <h2 className="text-2xl font-black tracking-tight text-black">
-                    DISTRIBUTION SALES BILL
+                    SALES BILL
                   </h2>
                   <div className="flex flex-wrap items-center gap-2 text-xs font-mono font-bold text-black mt-1">
                     <span>System Ref: {order.orderNumber}</span>
@@ -543,9 +539,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   {order.lorry ? (
                     <div className="text-xs font-bold text-black space-y-0.5">
                       <p className="font-black text-black">
-                        Lorry: {order.lorry.vehicleNumber} ({order.lorry.driverName})
+                        Outlet: {order.lorry.vehicleNumber} ({order.lorry.driverName})
                       </p>
-                      <p className="font-bold text-black">Route: {order.route?.name || order.lorry.route?.name || 'Local Route'}</p>
+                      {order.lorry.address && <p className="font-bold text-black">{order.lorry.address}</p>}
                     </div>
                   ) : (
                     <p className="text-xs font-bold text-black">Warehouse Central Counter</p>
@@ -732,9 +728,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               {/* Signatures */}
               <div className="pt-4 grid grid-cols-2 gap-6 border-t-2 border-black text-xs text-black">
                 <div>
-                  <p className="font-black text-black mb-4">Delivered By:</p>
+                  <p className="font-black text-black mb-4">Issued By:</p>
                   <div className="border-b-2 border-black w-44"></div>
-                  <p className="mt-1 text-[11px] font-black">{order.lorry ? `${order.lorry.driverName} (${order.lorry.vehicleNumber})` : 'Warehouse Dispatch'}</p>
+                  <p className="mt-1 text-[11px] font-black">{order.lorry ? `${order.lorry.driverName} (${order.lorry.vehicleNumber})` : 'Warehouse'}</p>
                 </div>
                 <div className="text-right">
                   <p className="font-black text-black mb-4">Received By:</p>

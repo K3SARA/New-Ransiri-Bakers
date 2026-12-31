@@ -98,7 +98,7 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
             Central Warehouse Stock
           </h1>
           <p className="text-slate-500 text-xs sm:text-sm mt-0.5 sm:mt-1">
-            Bulk stock inward from suppliers. Items here will be loaded into the 3 lorries every morning.
+            Bulk stock inward from suppliers. Items here are sent to the outlets.
           </p>
         </div>
 
@@ -254,7 +254,7 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
                 <th className="px-6 py-4">Category</th>
                 <th className="px-6 py-4">Price / Cost</th>
                 <th className="px-6 py-4">Warehouse Stock (Paid + Free)</th>
-                <th className="px-6 py-4">In Lorries</th>
+                <th className="px-6 py-4">At Outlets</th>
                 <th className="px-7 py-4 text-right">Inward / Edit</th>
               </tr>
             </thead>

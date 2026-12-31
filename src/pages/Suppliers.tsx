@@ -611,7 +611,7 @@ export const Suppliers: React.FC<SuppliersProps> = ({ isActive }) => {
                       <div className="p-3 bg-slate-50/80 rounded-2xl border border-slate-100 space-y-1.5 text-xs text-slate-600 animate-fadeIn">
                         {supplier.contactPerson && (
                           <div className="font-semibold text-slate-800">
-                            Rep: {supplier.contactPerson}
+                            Cashier: {supplier.contactPerson}
                           </div>
                         )}
                         <div className="flex items-center gap-1.5 font-mono text-[11px] text-slate-600">

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, AlertCircle, ChevronRight, Loader2, Printer, Truck, ClipboardCheck } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, AlertCircle, ChevronRight, Loader2, Printer, Store, ClipboardCheck } from 'lucide-react';
 import { ReportService } from '../services/api';
 import { LoadingDetailReport, SettlementSummary } from '../types';
 import { useCurrency } from '../context/CurrencyContext';
@@ -34,7 +34,7 @@ const Pill: React.FC<{ tone: Tone; children: React.ReactNode; big?: boolean }> =
 );
 
 const TypeBadge: React.FC<{ s: SettlementSummary }> = ({ s }) =>
-  s.type === 'CASH_ONLY' ? <Pill tone="warn">Cash only · stock stayed on lorry</Pill> : <Pill tone="plain">Full settlement</Pill>;
+  s.type === 'CASH_ONLY' ? <Pill tone="warn">Cash only · stock stayed at outlet</Pill> : <Pill tone="plain">Full settlement</Pill>;
 
 export const SettlementLog: React.FC<{ from?: string; to?: string; periodLabel: string }> = ({ from, to, periodLabel }) => {
   const { formatMoney } = useCurrency();
@@ -81,7 +81,7 @@ export const SettlementLog: React.FC<{ from?: string; to?: string; periodLabel: 
   const printList = () => {
     printReport({
       title: 'Settlement Log',
-      subtitle: `Settled ${when}${lorryFilter !== 'ALL' ? ` • Lorry ${lorries.find((l) => l[0] === lorryFilter)?.[1]}` : ''}`,
+      subtitle: `Settled ${when}${lorryFilter !== 'ALL' ? ` • Outlet ${lorries.find((l) => l[0] === lorryFilter)?.[1]}` : ''}`,
       orientation: 'landscape',
       summary: [
         { label: 'Settlements', value: shown.length },
@@ -91,7 +91,7 @@ export const SettlementLog: React.FC<{ from?: string; to?: string; periodLabel: 
       ],
       tables: [{
         columns: [
-          { label: 'Settled' }, { label: 'Lorry' }, { label: 'Driver / Rep' }, { label: 'Type' },
+          { label: 'Settled' }, { label: 'Outlet' }, { label: 'Outlet Manager' }, { label: 'Type' },
           { label: 'Sales', align: 'right' }, { label: 'Cash to hand over', align: 'right' }, { label: 'Handed over', align: 'right' },
           { label: 'Cash result' }, { label: 'Stock result' }
         ],
@@ -118,7 +118,7 @@ export const SettlementLog: React.FC<{ from?: string; to?: string; periodLabel: 
           </div>
           <div>
             <h2 className="text-xl font-bold text-slate-900">Settlement Log</h2>
-            <p className="text-sm text-slate-500 mt-0.5">Lorries settled {when}. Tap a settlement to see everything about that trip.</p>
+            <p className="text-sm text-slate-500 mt-0.5">Outlets settled {when}. Tap a settlement to see everything about that day.</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -128,7 +128,7 @@ export const SettlementLog: React.FC<{ from?: string; to?: string; periodLabel: 
               onChange={(e) => setLorryFilter(e.target.value)}
               className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              <option value="ALL">All lorries</option>
+              <option value="ALL">All outlets</option>
               {lorries.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           )}
@@ -165,8 +165,8 @@ export const SettlementLog: React.FC<{ from?: string; to?: string; periodLabel: 
 
           {shown.length === 0 ? (
             <div className="bg-white rounded-3xl border border-slate-200/70 p-12 text-center">
-              <Truck className="w-10 h-10 text-slate-300 mx-auto" />
-              <p className="mt-3 text-base font-semibold text-slate-800">No lorries were settled {when}.</p>
+              <Store className="w-10 h-10 text-slate-300 mx-auto" />
+              <p className="mt-3 text-base font-semibold text-slate-800">No outlets were settled {when}.</p>
               <p className="mt-1 text-sm text-slate-500">Settlements are listed by the day they were settled. Try another period.</p>
             </div>
           ) : (
@@ -185,7 +185,7 @@ export const SettlementLog: React.FC<{ from?: string; to?: string; periodLabel: 
                         <TypeBadge s={s} />
                       </div>
                       <p className="text-sm text-slate-500 mt-1">
-                        {[s.lorry.driverName && `Driver ${s.lorry.driverName}`, s.reps.length && `Rep ${s.reps.join(', ')}`, s.lorry.routeName && `Route ${s.lorry.routeName}`]
+                        {[s.lorry.driverName && `Manager ${s.lorry.driverName}`, s.reps.length && `Cashier ${s.reps.join(', ')}`]
                           .filter(Boolean).join('  ·  ')}
                       </p>
                     </div>
@@ -213,7 +213,7 @@ export const SettlementLog: React.FC<{ from?: string; to?: string; periodLabel: 
                       {q(s.stock.loaded + s.stock.carriedIn + s.stock.transferIn - s.stock.transferOut)} taken out · {q(s.stock.sold)} sold
                       {s.stock.free > 0 && <> · {q(s.stock.free)} given free</>}
                       {s.stock.returned > 0 && <> · {q(s.stock.returned)} came back</>}
-                      {s.stock.stayedOnLorry > 0 && <> · {q(s.stock.stayedOnLorry)} stayed on lorry</>}
+                      {s.stock.stayedOnLorry > 0 && <> · {q(s.stock.stayedOnLorry)} stayed at outlet</>}
                     </p>
                     <div className="flex items-center gap-3">
                       {s.type === 'FULL' && stockResult(s.stock)}
@@ -309,7 +309,7 @@ const SettlementDetail: React.FC<{
   const cashRows: Array<[string, number, string]> = [
     ['Cash paid on the bills', s.money.cashOnBills, '+'],
     ['Cash collected for old bills', s.money.cashDues, '+'],
-    ['Expenses paid on the road', s.money.expenses, '−']
+    ['Outlet expenses', s.money.expenses, '−']
   ];
 
   const print = () => {
@@ -319,8 +319,8 @@ const SettlementDetail: React.FC<{
         columns: [{ label: '' }, { label: 'Amount', align: 'right' }],
         rows: [
           ...cashRows.map(([l, v, sign]) => [`${sign} ${l}`, formatMoney(v)]),
-          ['= Driver should hand over', formatMoney(s.money.expectedCash)],
-          ['Driver handed over', formatMoney(s.money.handedOver)],
+          ['= Outlet should hand over', formatMoney(s.money.expectedCash)],
+          ['Outlet handed over', formatMoney(s.money.handedOver)],
           ['Result', isZeroMoney(s.money.difference) ? 'Correct' : s.money.difference < 0 ? `Short ${formatMoney(-s.money.difference)}` : `Extra ${formatMoney(s.money.difference)}`]
         ]
       },
@@ -330,7 +330,7 @@ const SettlementDetail: React.FC<{
           { label: 'Product' }, { label: 'Taken out', align: 'right' }, { label: 'Sold', align: 'right' },
           ...(showFree ? [{ label: 'Given free', align: 'right' as const }] : []),
           ...(showReturned ? [{ label: 'Came back', align: 'right' as const }] : []),
-          ...(showStayed ? [{ label: 'Stayed on lorry', align: 'right' as const }] : []),
+          ...(showStayed ? [{ label: 'Stayed at outlet', align: 'right' as const }] : []),
           { label: 'Missing / extra', align: 'right' }
         ],
         rows: items.map((i) => [
@@ -344,7 +344,7 @@ const SettlementDetail: React.FC<{
         columns: [{ label: 'Time' }, { label: 'Bill' }, { label: 'Customer' }, { label: 'Total', align: 'right' }, { label: 'Paid', align: 'right' }, { label: 'Credit', align: 'right' }],
         rows: d.bills.map((b) => [fmtDayTime(b.createdAt), b.billNumber, b.customerName, formatMoney(b.netTotal), formatMoney(b.cash), formatMoney(b.credit)]),
         footer: ['', '', 'Total', formatMoney(d.totals.totalSales), formatMoney(d.totals.cashSales), formatMoney(d.totals.creditSales)],
-        emptyText: 'No bills on this trip'
+        emptyText: 'No bills on this day'
       }
     ];
     if (d.collections.length) tables.push({
@@ -358,16 +358,16 @@ const SettlementDetail: React.FC<{
       rows: d.returns.map((r) => [r.productName, q(r.quantity), r.returnType === 'DAMAGE' ? 'Damaged' : 'Good', r.customerName, formatMoney(r.total)])
     });
     if (d.expenses.length) tables.push({
-      title: 'Expenses on the road',
+      title: 'Outlet expenses',
       columns: [{ label: 'What' }, { label: 'Type' }, { label: 'Amount', align: 'right' }],
       rows: d.expenses.map((e) => [e.title, e.category.replace(/_/g, ' ').toLowerCase(), formatMoney(e.amount)])
     });
     printReport({
       title: `Settlement - ${s.lorry.vehicleNumber}`,
-      subtitle: `Gate pass ${s.loadingNumber} • Loaded ${fmtDayTime(s.loadedAt)} • Settled ${fmtDayTime(s.settledAt)} • ${s.type === 'CASH_ONLY' ? 'Cash only (stock stayed on lorry)' : 'Full settlement'}`,
+      subtitle: `Gate pass ${s.loadingNumber} • Loaded ${fmtDayTime(s.loadedAt)} • Settled ${fmtDayTime(s.settledAt)} • ${s.type === 'CASH_ONLY' ? 'Cash only (stock stayed at outlet)' : 'Full settlement'}`,
       summary: [
-        { label: 'Driver', value: s.lorry.driverName || '-' },
-        { label: 'Rep', value: s.reps.join(', ') || '-' },
+        { label: 'Manager', value: s.lorry.driverName || '-' },
+        { label: 'Cashier', value: s.reps.join(', ') || '-' },
         { label: 'Sales', value: formatMoney(s.money.sales) },
         { label: 'Cash handed over', value: formatMoney(s.money.handedOver) }
       ],
@@ -401,9 +401,8 @@ const SettlementDetail: React.FC<{
           </div>
         </div>
         <dl className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-4">
-          <Info label="Driver" value={s.lorry.driverName || '-'} />
-          <Info label="Rep" value={s.reps.join(', ') || '-'} />
-          <Info label="Route" value={s.lorry.routeName || '-'} />
+          <Info label="Manager" value={s.lorry.driverName || '-'} />
+          <Info label="Cashier" value={s.reps.join(', ') || '-'} />
           <Info label="Gate pass" value={s.loadingNumber} />
           <Info label="Loaded" value={fmtDayTime(s.loadedAt)} />
           <Info label="Settled" value={fmtDayTime(s.settledAt)} />
@@ -418,7 +417,7 @@ const SettlementDetail: React.FC<{
       </div>
 
       {/* Cash */}
-      <Section title="Cash" note="What the driver should have brought back, and what he handed over.">
+      <Section title="Cash" note="What the outlet should have handed over, and what it did.">
         <div className="max-w-xl">
           {cashRows.map(([label, value, sign]) => (
             <div key={label} className="flex items-center justify-between py-2.5 border-b border-slate-100 text-sm">
@@ -427,11 +426,11 @@ const SettlementDetail: React.FC<{
             </div>
           ))}
           <div className="flex items-center justify-between py-3 border-b-2 border-slate-200 text-base">
-            <span className="font-semibold text-slate-900"><span className="inline-block w-4 text-slate-400">=</span>Driver should hand over</span>
+            <span className="font-semibold text-slate-900"><span className="inline-block w-4 text-slate-400">=</span>Outlet should hand over</span>
             <span className="font-bold text-slate-900 tabular-nums">{formatMoney(s.money.expectedCash)}</span>
           </div>
           <div className="flex items-center justify-between py-3 text-base">
-            <span className="font-semibold text-slate-900"><span className="inline-block w-4" />Driver handed over</span>
+            <span className="font-semibold text-slate-900"><span className="inline-block w-4" />Outlet handed over</span>
             <span className="font-bold text-slate-900 tabular-nums">{formatMoney(s.money.handedOver)}</span>
           </div>
           <div className="pt-1">{cashResult(s.money.difference, true)}</div>
@@ -448,15 +447,15 @@ const SettlementDetail: React.FC<{
       <Section
         title="Stock"
         note={s.type === 'CASH_ONLY'
-          ? 'Cash-only settlement: nothing was counted; what was left stayed on the lorry for the next trip.'
-          : 'What went out on the lorry and how it was used. "Came back" went back to the warehouse.'}
+          ? 'Cash-only settlement: nothing was counted; what was left stayed at the outlet for the next day.'
+          : 'What the outlet had and how it was used. "Came back" went back to the warehouse.'}
       >
         <div className="flex flex-wrap gap-2 mb-4">
           <Pill tone="plain">{q(s.stock.loaded + s.stock.carriedIn + s.stock.transferIn - s.stock.transferOut)} taken out</Pill>
           <Pill tone="plain">{q(s.stock.sold)} sold</Pill>
           {s.stock.free > 0 && <Pill tone="plain">{q(s.stock.free)} given free</Pill>}
           {s.stock.returned > 0 && <Pill tone="plain">{q(s.stock.returned)} came back</Pill>}
-          {s.stock.stayedOnLorry > 0 && <Pill tone="warn">{q(s.stock.stayedOnLorry)} stayed on lorry</Pill>}
+          {s.stock.stayedOnLorry > 0 && <Pill tone="warn">{q(s.stock.stayedOnLorry)} stayed at outlet</Pill>}
           {s.type === 'FULL' && stockResult(s.stock)}
         </div>
         <div className="overflow-x-auto -mx-5 sm:mx-0">
@@ -468,7 +467,7 @@ const SettlementDetail: React.FC<{
                 <th className={`${th} text-right`}>Sold</th>
                 {showFree && <th className={`${th} text-right`}>Given free</th>}
                 {showReturned && <th className={`${th} text-right`}>Came back</th>}
-                {showStayed && <th className={`${th} text-right`}>Stayed on lorry</th>}
+                {showStayed && <th className={`${th} text-right`}>Stayed at outlet</th>}
                 <th className={`${th} text-right`}>Missing / extra</th>
               </tr>
             </thead>
@@ -477,7 +476,7 @@ const SettlementDetail: React.FC<{
                 <tr key={idx} className="border-b border-slate-100 last:border-0">
                   <td className={`${td} font-medium text-slate-900`}>
                     {i.productName}
-                    {(i.carriedInQty || 0) > 0 && <span className="block text-xs font-normal text-amber-700">incl. {q(i.carriedInQty || 0)} from the last trip</span>}
+                    {(i.carriedInQty || 0) > 0 && <span className="block text-xs font-normal text-amber-700">incl. {q(i.carriedInQty || 0)} from the last day</span>}
                   </td>
                   <td className={`${td} text-right tabular-nums`}>{q(takenOut(i))} <span className="text-slate-400">{i.unit}</span></td>
                   <td className={`${td} text-right tabular-nums`}>{q(i.soldQty)}</td>
@@ -495,9 +494,9 @@ const SettlementDetail: React.FC<{
       </Section>
 
       {/* Bills */}
-      <Section title={`Bills (${d.bills.length})`} note="Every bill made on this trip.">
+      <Section title={`Bills (${d.bills.length})`} note="Every bill made on this day.">
         {d.bills.length === 0 ? (
-          <p className="text-sm text-slate-500">No bills on this trip.</p>
+          <p className="text-sm text-slate-500">No bills on this day.</p>
         ) : (
           <div className="overflow-x-auto -mx-5 sm:mx-0">
             <table className="w-full min-w-[620px]">
@@ -537,7 +536,7 @@ const SettlementDetail: React.FC<{
       </Section>
 
       {d.collections.length > 0 && (
-        <Section title="Payments collected for old bills" note="Money customers paid for earlier bills during this trip.">
+        <Section title="Payments collected for old bills" note="Money customers paid for earlier bills during this day.">
           <ListRows rows={d.collections.map((c) => ({
             key: c.id,
             left: c.customerName,
@@ -560,7 +559,7 @@ const SettlementDetail: React.FC<{
       )}
 
       {d.expenses.length > 0 && (
-        <Section title="Expenses on the road" note="Taken off the cash the driver hands over.">
+        <Section title="Outlet expenses" note="Taken off the cash the outlet hands over.">
           <ListRows rows={d.expenses.map((e) => ({
             key: e.id,
             left: e.title,

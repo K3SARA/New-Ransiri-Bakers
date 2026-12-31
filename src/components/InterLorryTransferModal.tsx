@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
-  Truck,
+  Store,
   ArrowRight,
   Plus,
   Trash2,
@@ -69,8 +69,8 @@ export const InterLorryTransferModal: React.FC<InterLorryTransferModalProps> = (
         if (possibleTo) setToLorryId(possibleTo.id);
       })
       .catch((err) => {
-        console.error('Failed to load lorries for transfer', err);
-        setErrorMessage('Failed to connect to fleet list.');
+        console.error('Failed to load outlets for transfer', err);
+        setErrorMessage('Failed to connect to outlet list.');
       });
   }, [isOpen, defaultFromLorryId]);
 
@@ -96,7 +96,7 @@ export const InterLorryTransferModal: React.FC<InterLorryTransferModalProps> = (
         );
       })
       .catch((err) => {
-        console.error('Failed to load source lorry stocks', err);
+        console.error('Failed to load source outlet stocks', err);
         setSourceLorryStock([]);
       })
       .finally(() => setLoadingStock(false));
@@ -154,12 +154,12 @@ export const InterLorryTransferModal: React.FC<InterLorryTransferModalProps> = (
     setErrorMessage(null);
 
     if (!fromLorryId || !toLorryId) {
-      setErrorMessage('Please choose both the Giving (Source) and Receiving (Destination) lorries.');
+      setErrorMessage('Please choose both the Giving (Source) and Receiving (Destination) outlets.');
       return;
     }
 
     if (fromLorryId === toLorryId) {
-      setErrorMessage('Source and Destination lorry cannot be the same vehicle.');
+      setErrorMessage('Source and Destination outlet cannot be the same.');
       return;
     }
 
@@ -220,9 +220,9 @@ export const InterLorryTransferModal: React.FC<InterLorryTransferModalProps> = (
       onSuccess(createdTransfer);
       onClose();
     } catch (err: any) {
-      console.error('Failed to create inter-lorry transfer', err);
+      console.error('Failed to create outlet transfer', err);
       setErrorMessage(
-        err.response?.data?.error || err.message || 'Failed to record on-route transfer.'
+        err.response?.data?.error || err.message || 'Failed to record transfer.'
       );
     } finally {
       setSubmitting(false);
@@ -241,10 +241,10 @@ export const InterLorryTransferModal: React.FC<InterLorryTransferModalProps> = (
             </div>
             <div>
               <h3 className="font-bold text-slate-900 text-base leading-tight">
-                Record Route Stock Exchange Slip
+                Transfer Between Outlets
               </h3>
               <p className="text-xs text-slate-500">
-                Evening entry for physical inter-lorry transfer notes signed on route
+                Move stock from one outlet to another
               </p>
             </div>
           </div>
@@ -282,13 +282,13 @@ export const InterLorryTransferModal: React.FC<InterLorryTransferModalProps> = (
                 />
               </div>
               <span className="text-[10px] text-slate-400 mt-1 block">
-                Number from the handwritten slip brought by the driver
+                Number on the handwritten slip, if any
               </span>
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Handover Location / Route Notes <span className="text-slate-400 font-normal">(Optional)</span>
+                Notes <span className="text-slate-400 font-normal">(Optional)</span>
               </label>
               <input
                 type="text"
@@ -303,14 +303,14 @@ export const InterLorryTransferModal: React.FC<InterLorryTransferModalProps> = (
           {/* Lorry Selector Card (Source -> Destination) */}
           <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-200/80">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2.5">
-              Select Fleet Exchange Vehicles
+              Select Outlets
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
               {/* Giving Lorry */}
               <div className="space-y-1">
                 <label className="text-xs font-bold text-amber-800 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  Handed Over From (Giving Lorry)
+                  Handed Over From (Giving Outlet)
                 </label>
                 <select
                   value={fromLorryId}
@@ -319,12 +319,12 @@ export const InterLorryTransferModal: React.FC<InterLorryTransferModalProps> = (
                 >
                   {lorries.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {l.vehicleNumber} — {l.driverName} {l.route ? `(${l.route.name})` : ''}
+                      {l.vehicleNumber} — {l.driverName}
                     </option>
                   ))}
                 </select>
                 <span className="text-[10px] text-slate-500 block">
-                  Floating items available on this lorry: {sourceLorryStock.length}
+                  Items available at this outlet: {sourceLorryStock.length}
                 </span>
               </div>
 
@@ -332,7 +332,7 @@ export const InterLorryTransferModal: React.FC<InterLorryTransferModalProps> = (
               <div className="space-y-1">
                 <label className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  Received By (Receiving Lorry)
+                  Received By (Receiving Outlet)
                 </label>
                 <select
                   value={toLorryId}
@@ -341,12 +341,12 @@ export const InterLorryTransferModal: React.FC<InterLorryTransferModalProps> = (
                 >
                   {availableToLorries.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {l.vehicleNumber} — {l.driverName} {l.route ? `(${l.route.name})` : ''}
+                      {l.vehicleNumber} — {l.driverName}
                     </option>
                   ))}
                 </select>
                 <span className="text-[10px] text-slate-500 block">
-                  Stock will be credited to this lorry's balance
+                  Stock will be credited to this outlet's balance
                 </span>
               </div>
             </div>
@@ -375,14 +375,14 @@ export const InterLorryTransferModal: React.FC<InterLorryTransferModalProps> = (
 
             {loadingStock ? (
               <div className="p-6 text-center text-xs text-slate-400 border border-slate-100 rounded-2xl">
-                Checking live floating stock on {fromLorry?.vehicleNumber || 'source lorry'}...
+                Checking live floating stock on {fromLorry?.vehicleNumber || 'source outlet'}...
               </div>
             ) : sourceLorryStock.length === 0 ? (
               <div className="p-5 text-center text-xs text-amber-700 bg-amber-50/60 border border-amber-200/60 rounded-2xl">
                 <AlertTriangle className="w-5 h-5 text-amber-600 mx-auto mb-1.5" />
                 <span className="font-bold">No active floating stock found on {fromLorry?.vehicleNumber}</span>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Ensure this lorry has a Morning Lorry Loading session recorded.
+                  Ensure this outlet has a stock transfer recorded.
                 </p>
               </div>
             ) : (
@@ -489,7 +489,7 @@ export const InterLorryTransferModal: React.FC<InterLorryTransferModalProps> = (
               ) : (
                 <>
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Save Exchange & Reconcile Lorries</span>
+                  <span>Save Transfer</span>
                 </>
               )}
             </button>

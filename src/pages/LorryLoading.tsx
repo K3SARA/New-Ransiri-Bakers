@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
-  Truck,
+  Store,
   Plus,
   PackageCheck,
   CheckCircle2,
@@ -9,7 +9,7 @@ import {
   AlertTriangle,
   FileSpreadsheet,
   Boxes,
-  Compass,
+  MapPin,
   RotateCcw,
   Search,
   ChevronDown,
@@ -284,7 +284,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
         fetchActiveLoading(lorryList[0].id);
       }
     } catch (err: any) {
-      setErrorMessage('Failed to load fleet or inventory data.');
+      setErrorMessage('Failed to load outlet or inventory data.');
     }
   };
 
@@ -355,8 +355,8 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
     if (previousLoading && previousLoading.status !== 'SETTLED') {
       const proceed = window.confirm(
         `${selectedLorry?.vehicleNumber} still has an open loading (${previousLoading.loadingNumber}) that has not been settled.\n\n` +
-        `Settle it first in Day Settlement so each trip's sales, cash and returns stay separate.\n\n` +
-        `Press OK to add this as a new loading anyway (extra stock for the same trip), or Cancel to go back.`
+        `Settle it first in Day Settlement so each day's sales and cash stay separate.\n\n` +
+        `Press OK to add this as a new loading anyway (extra stock for the same day), or Cancel to go back.`
       );
       if (!proceed) return;
     }
@@ -393,8 +393,8 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
 
       setSuccessMessage(
         res.toppedUp
-          ? `Added ${res.addedUnits ?? 0} units to gate pass ${res.loadingNumber} of Lorry ${selectedLorry?.vehicleNumber} (now ${res.totalLoadedItems} units in total). Warehouse stock deducted.`
-          : `Successfully loaded ${res.totalLoadedItems} units into Lorry ${selectedLorry?.vehicleNumber} on gate pass ${res.loadingNumber}! Warehouse stock deducted.`
+          ? `Added ${res.addedUnits ?? 0} units to gate pass ${res.loadingNumber} of ${selectedLorry?.vehicleNumber} (now ${res.totalLoadedItems} units in total). Warehouse stock deducted.`
+          : `Successfully loaded ${res.totalLoadedItems} units to ${selectedLorry?.vehicleNumber} on gate pass ${res.loadingNumber}! Warehouse stock deducted.`
       );
       setPrintLoadingData(res);
       setIsPrintModalOpen(true);
@@ -422,13 +422,13 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-600 mb-1">
             <Boxes className="w-4 h-4" />
-            <span>Step 2: Morning Dispatch Workflow</span>
+            <span>Step 2: Send Stock Out</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-            Morning Lorry Loading
+            Send Stock to Outlets
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Transfer bulk items from Central Warehouse into the 3 route lorries before daily departure.
+            Send finished goods from the Central Warehouse to each outlet.
           </p>
         </div>
 
@@ -437,7 +437,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
             type="button"
             onClick={() => { setErrorMessage(null); setSuccessMessage(null); setIsUnloadOpen(true); }}
             disabled={!activeLoading || !selectedLorry}
-            title={activeLoading ? `Take wrongly loaded items off ${activeLoading.loadingNumber} and back to the warehouse` : 'This lorry has no open gate pass'}
+            title={activeLoading ? `Take wrongly loaded items off ${activeLoading.loadingNumber} and back to the warehouse` : 'This outlet has no open gate pass'}
             className="inline-flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-amber-50 border border-amber-300 text-amber-700 active:scale-95 font-bold text-xs rounded-2xl shadow-2xs transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white"
           >
             <PackageMinus className="w-4 h-4" />
@@ -450,7 +450,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
             className="inline-flex items-center gap-2 px-3.5 py-2 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 active:scale-95 text-white font-bold text-xs rounded-2xl shadow-2xs transition-all cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
-            <span>Record Route Exchange Slip</span>
+            <span>Transfer Between Outlets</span>
           </button>
 
           <div className="flex items-center gap-2 text-xs font-medium bg-white px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl border border-slate-200/80 shadow-2xs">
@@ -509,7 +509,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
                     className={`w-10 h-10 rounded-2xl flex items-center justify-center ${isSelected ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-600'
                       }`}
                   >
-                    <Truck className="w-5 h-5" />
+                    <Store className="w-5 h-5" />
                   </div>
                   <div>
                     <span className="font-mono text-xs font-bold uppercase tracking-wider block">
@@ -535,11 +535,11 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
                   }`}
               >
                 <div className="flex items-center gap-1.5 font-medium">
-                  <Compass className="w-3.5 h-3.5" />
-                  <span>{lorry.route?.name || 'Unassigned Route'}</span>
+                  <MapPin className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{lorry.address || 'No address yet'}</span>
                 </div>
                 <div className="flex items-center justify-between font-medium pt-1">
-                  <span>Current Floating Stock:</span>
+                  <span>Stock at outlet:</span>
                   <span className={`font-bold ${isSelected ? 'text-white' : 'text-slate-800'}`}>
                     {floatingUnits} Units
                   </span>
@@ -557,10 +557,10 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
           <div className="border-b border-slate-100 pb-4">
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                Morning Stock Issue to {selectedLorry?.vehicleNumber}
+                Send stock to {selectedLorry?.vehicleNumber}
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Route: {selectedLorry?.route?.name} • Driver: {selectedLorry?.driverName}
+                Manager: {selectedLorry?.driverName}
               </p>
             </div>
           </div>
@@ -859,13 +859,13 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
             {/* Notes */}
             <div>
               <label className="text-xs font-bold text-slate-600 block mb-1.5">
-                Dispatch Notes / Loading Gate Pass Remarks
+                Notes / Remarks
               </label>
               <input
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="e.g. Standard morning load for Route 1 Colombo South"
+                placeholder="e.g. Morning stock for Kandy outlet"
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
@@ -910,7 +910,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
                   className="flex-1 sm:flex-initial px-6 py-3 bg-[#0071E3] hover:bg-blue-600 active:scale-[0.99] text-white text-xs font-bold rounded-2xl shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50"
                 >
                   <PackageCheck className="w-4 h-4" />
-                  <span>{submitting ? 'Transferring Stock...' : activeLoading ? `Add to Gate Pass ${activeLoading.loadingNumber}` : 'Confirm & Load Lorry'}</span>
+                  <span>{submitting ? 'Transferring Stock...' : activeLoading ? `Add to Gate Pass ${activeLoading.loadingNumber}` : 'Confirm & Send Stock'}</span>
                 </button>
               </div>
             </div>
@@ -967,15 +967,15 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
                     <span className="font-mono font-bold text-slate-900">{activeLoading.loadingNumber}</span>
                   </div>
                   <div className="flex justify-between text-slate-500 font-medium">
-                    <span>Loaded Units (This Lorry):</span>
+                    <span>Units (This Outlet):</span>
                     <span className="font-bold text-slate-900">{activeLoading.totalLoadedItems}</span>
                   </div>
                   
                   {/* Total Units from all three lorries */}
                   <div className="flex justify-between items-center py-2 px-2.5 bg-blue-50/90 border border-blue-200/80 rounded-xl my-1.5 shadow-2xs">
                     <div className="flex items-center gap-1.5 text-blue-900 font-bold text-xs">
-                      <Truck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                      <span>Total Units (All 3 Lorries):</span>
+                      <Store className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      <span>Total Units (All Outlets):</span>
                     </div>
                     <span className="font-mono font-bold text-blue-700 text-sm">
                       {lorries.reduce((acc, l) => {
@@ -998,7 +998,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
                   {/* All 3 Lorries Units Breakdown */}
                   <div className="pt-2 border-t border-slate-200/70 mt-1 space-y-1">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                      All 3 Lorries Loaded Units:
+                      All Outlets, Units Sent:
                     </span>
                     <div className="grid grid-cols-3 gap-1.5">
                       {lorries.map((l) => {
@@ -1048,16 +1048,16 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
               <div className="text-center py-6 text-xs text-slate-400 space-y-3">
                 <Boxes className="w-8 h-8 mx-auto text-slate-300" />
                 <div>
-                  <p className="font-medium text-slate-700">No active loading sheet for this lorry today.</p>
-                  <p className="text-[11px] text-slate-400">Fill items above to dispatch this lorry.</p>
+                  <p className="font-medium text-slate-700">No stock sheet open for this outlet.</p>
+                  <p className="text-[11px] text-slate-400">Add items above to send stock to this outlet.</p>
                 </div>
                 
                 {/* Total across 3 lorries even if current lorry is empty */}
                 <div className="bg-slate-50 p-3 rounded-2xl text-left border border-slate-100 space-y-1.5">
                   <div className="flex justify-between items-center text-xs">
                     <span className="font-bold text-slate-700 flex items-center gap-1.5">
-                      <Truck className="w-3.5 h-3.5 text-blue-600" />
-                      Total Units (All 3 Lorries):
+                      <Store className="w-3.5 h-3.5 text-blue-600" />
+                      Total Units (All Outlets):
                     </span>
                     <span className="font-mono font-bold text-blue-700">
                       {lorries.reduce((acc, l) => {
@@ -1090,8 +1090,8 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
           {infoPanel === 'inventory' && (
           <div className="bg-white rounded-3xl border border-slate-200/80 p-5 space-y-3">
             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-              <Truck className="w-4 h-4 text-emerald-600" />
-              Floating Inventory Inside Lorry
+              <Store className="w-4 h-4 text-emerald-600" />
+              Stock at This Outlet
             </h3>
             <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
               {selectedLorry?.lorryStocks && selectedLorry.lorryStocks.length > 0 ? (
@@ -1113,7 +1113,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
                   ))
               ) : (
                 <div className="text-center py-6 text-xs text-slate-400">
-                  Lorry has 0 floating inventory currently.
+                  This outlet has no stock right now.
                 </div>
               )}
             </div>
@@ -1145,8 +1145,8 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
         <button
           type="button"
           onClick={() => setInfoPanel(infoPanel === 'inventory' ? null : 'inventory')}
-          title="Floating Inventory Inside Lorry"
-          aria-label="Floating Inventory Inside Lorry"
+          title="Stock at This Outlet"
+          aria-label="Stock at This Outlet"
           aria-pressed={infoPanel === 'inventory'}
           className={`relative w-12 h-12 rounded-full flex items-center justify-center shadow-lg transition active:scale-95 cursor-pointer ${
             infoPanel === 'inventory'
@@ -1154,7 +1154,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
               : 'bg-emerald-600 hover:bg-emerald-700 text-white'
           }`}
         >
-          {infoPanel === 'inventory' ? <X className="w-5 h-5" /> : <Truck className="w-5 h-5" />}
+          {infoPanel === 'inventory' ? <X className="w-5 h-5" /> : <Store className="w-5 h-5" />}
           {infoPanel !== 'inventory' && (selectedLorry?.lorryStocks?.filter(s => s.quantity > 0).length || 0) > 0 && (
             <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-white text-emerald-700 text-[10px] font-bold font-mono flex items-center justify-center border border-emerald-200 shadow-sm">
               {selectedLorry?.lorryStocks?.filter(s => s.quantity > 0).length}
@@ -1174,7 +1174,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
               <div>
                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <span>Item Already in Loading List</span>
-                  <InfoTooltip text="This product has already been added to a line item in this lorry loading." />
+                  <InfoTooltip text="This product has already been added to a line item to this list." />
                 </h3>
               </div>
             </div>
@@ -1284,7 +1284,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
           onClose={() => setIsUnloadOpen(false)}
           onDone={async (res) => {
             setIsUnloadOpen(false);
-            setSuccessMessage(`Unloaded ${res.unloadedUnits} units from Lorry ${selectedLorry.vehicleNumber} back to the warehouse. Gate pass ${res.loadingNumber} now has ${res.totalLoadedItems} units loaded.`);
+            setSuccessMessage(`Unloaded ${res.unloadedUnits} units from ${selectedLorry.vehicleNumber} back to the warehouse. Gate pass ${res.loadingNumber} now has ${res.totalLoadedItems} units loaded.`);
             setPrintLoadingData(res);
             await loadData();
             await fetchActiveLoading(selectedLorryId);
@@ -1302,7 +1302,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
           loadData();
           if (selectedLorryId) fetchActiveLoading(selectedLorryId);
           setSuccessMessage(
-            `Inter-lorry exchange recorded successfully (Voucher: ${transfer.transferNumber}). Lorry balances updated!`
+            `outlet transfer recorded successfully (Voucher: ${transfer.transferNumber}). Outlet balances updated!`
           );
         }}
       />

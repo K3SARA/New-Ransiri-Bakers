@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Banknote, Fuel, Package, Printer, Receipt, RotateCcw, Truck, X } from 'lucide-react';
+import { Banknote, Fuel, Package, Printer, Receipt, RotateCcw, Store, X } from 'lucide-react';
 import { ReportService } from '../services/api';
 import { printReport, fmtDate, PrintColumn, PrintTable } from '../utils/reportPrint';
 import { useCurrency } from '../context/CurrencyContext';
@@ -70,8 +70,8 @@ export const LoadingDetailModal: React.FC<LoadingDetailModalProps> = ({ loadingI
       { label: 'Sold', align: 'right' },
       { label: 'Free Issued', align: 'right' },
       { label: 'Returned', align: 'right' },
-      ...(f.carriedOut ? [{ label: 'Stayed on Lorry', align: 'right' as const }] : []),
-      ...(f.onLorry ? [{ label: 'On Lorry', align: 'right' as const }] : []),
+      ...(f.carriedOut ? [{ label: 'Stayed at outlet', align: 'right' as const }] : []),
+      ...(f.onLorry ? [{ label: 'At outlet', align: 'right' as const }] : []),
       ...(f.discrepancy ? [{ label: 'Short/Excess', align: 'right' as const }] : [])
     ];
     const billReturns = d.bills.reduce((s, b) => s + b.returnAmount, 0);
@@ -114,7 +114,7 @@ export const LoadingDetailModal: React.FC<LoadingDetailModalProps> = ({ loadingI
       {
         title: `Bills (${d.bills.length})`,
         columns: [
-          { label: '#' }, { label: 'Bill #' }, { label: 'Time' }, { label: 'Customer' }, { label: 'Rep' },
+          { label: '#' }, { label: 'Bill #' }, { label: 'Time' }, { label: 'Customer' }, { label: 'Cashier' },
           { label: 'Returns', align: 'right' }, { label: 'Net Total', align: 'right' }, { label: 'Cash', align: 'right' }, { label: 'Credit', align: 'right' }
         ],
         rows: d.bills.map((b, idx) => [
@@ -135,7 +135,7 @@ export const LoadingDetailModal: React.FC<LoadingDetailModalProps> = ({ loadingI
           m(d.bills.reduce((s, b) => s + b.cash, 0)),
           m(d.bills.reduce((s, b) => s + b.credit, 0))
         ],
-        emptyText: 'No bills recorded on this trip'
+        emptyText: 'No bills recorded on this day'
       }
     ];
 
@@ -174,7 +174,7 @@ export const LoadingDetailModal: React.FC<LoadingDetailModalProps> = ({ loadingI
     }
     if (d.expenses.length) {
       tables.push({
-        title: `Trip Expenses (${d.expenses.length})`,
+        title: `Outlet Expenses (${d.expenses.length})`,
         columns: [{ label: 'Category' }, { label: 'Description' }, { label: 'Paid To' }, { label: 'Amount', align: 'right' }],
         rows: d.expenses.map((e) => [e.category.replace(/_/g, ' '), e.title, e.paidTo || '-', m(e.amount)]),
         footer: ['Total', '', '', m(t.expenses)]
@@ -183,7 +183,7 @@ export const LoadingDetailModal: React.FC<LoadingDetailModalProps> = ({ loadingI
 
     printReport({
       title: `Loading Sheet — ${d.loadingNumber}`,
-      subtitle: `${d.lorry.vehicleNumber}${d.lorry.driverName ? ` • Driver: ${d.lorry.driverName}` : ''}${d.lorry.routeName ? ` • Route: ${d.lorry.routeName}` : ''} • Loaded ${fmtDateTime(d.date)}${d.settledAt ? ` • Settled ${fmtDateTime(d.settledAt)}` : ''} • ${statusLabel(d.status)}`,
+      subtitle: `${d.lorry.vehicleNumber}${d.lorry.driverName ? ` • Manager: ${d.lorry.driverName}` : ''} • Loaded ${fmtDateTime(d.date)}${d.settledAt ? ` • Settled ${fmtDateTime(d.settledAt)}` : ''} • ${statusLabel(d.status)}`,
       jobName: `Loading ${d.loadingNumber}`,
       orientation: 'portrait',
       summary: [
@@ -203,7 +203,7 @@ export const LoadingDetailModal: React.FC<LoadingDetailModalProps> = ({ loadingI
         ...(d.notes ? [{ title: 'Notes', columns: [{ label: '' }], rows: [[d.notes]] }] : []),
         {
           title: 'Sign-off',
-          columns: [{ label: 'Loaded by' }, { label: 'Driver' }, { label: 'Settled by' }],
+          columns: [{ label: 'Loaded by' }, { label: 'Manager' }, { label: 'Settled by' }],
           rows: [[' ', ' ', ' '], ['Signature: ____________', 'Signature: ____________', 'Signature: ____________']]
         }
       ]
@@ -240,7 +240,7 @@ export const LoadingDetailModal: React.FC<LoadingDetailModalProps> = ({ loadingI
         <div className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 bg-slate-50/80">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <Truck className="w-4 h-4 text-blue-600" />
+              <Store className="w-4 h-4 text-blue-600" />
               <h3 className="text-base font-bold text-slate-900 font-mono">{d?.loadingNumber || 'Loading…'}</h3>
               {d && (
                 <span
@@ -305,7 +305,7 @@ export const LoadingDetailModal: React.FC<LoadingDetailModalProps> = ({ loadingI
                 <div className="grid grid-cols-3 gap-2">
                   <Stat label="Returns Value" value={formatMoney(d.totals.returnsValue)} />
                   <Stat label="Old Dues Collected" value={formatMoney(d.totals.collections)} tone="text-emerald-700" />
-                  <Stat label="Trip Expenses" value={formatMoney(d.totals.expenses)} tone="text-rose-700" />
+                  <Stat label="Outlet Expenses" value={formatMoney(d.totals.expenses)} tone="text-rose-700" />
                 </div>
               )}
 
@@ -324,8 +324,8 @@ export const LoadingDetailModal: React.FC<LoadingDetailModalProps> = ({ loadingI
                         <th className={`${th} text-right`}>Sold</th>
                         <th className={`${th} text-right`}>Free Issued</th>
                         <th className={`${th} text-right`}>Returned</th>
-                        {f.carriedOut && <th className={`${th} text-right`}>Stayed on Lorry</th>}
-                        {f.onLorry && <th className={`${th} text-right`}>On Lorry</th>}
+                        {f.carriedOut && <th className={`${th} text-right`}>Stayed at outlet</th>}
+                        {f.onLorry && <th className={`${th} text-right`}>At outlet</th>}
                         {f.discrepancy && <th className={`${th} text-right`}>Short / Excess</th>}
                       </tr>
                     </thead>
@@ -367,9 +367,9 @@ export const LoadingDetailModal: React.FC<LoadingDetailModalProps> = ({ loadingI
 
               {/* Bills */}
               <section>
-                <SectionTitle icon={<Receipt className="w-3.5 h-3.5 text-slate-500" />}>Bills on this trip ({d.bills.length})</SectionTitle>
+                <SectionTitle icon={<Receipt className="w-3.5 h-3.5 text-slate-500" />}>Bills on this day ({d.bills.length})</SectionTitle>
                 {d.bills.length === 0 ? (
-                  <p className="text-xs text-slate-400 font-medium py-2">No bills recorded on this trip yet.</p>
+                  <p className="text-xs text-slate-400 font-medium py-2">No bills recorded on this day yet.</p>
                 ) : (
                   <div className="border border-slate-200 rounded-xl overflow-x-auto">
                     <table className="w-full text-xs min-w-[720px]">
@@ -378,7 +378,7 @@ export const LoadingDetailModal: React.FC<LoadingDetailModalProps> = ({ loadingI
                           <th className={`${th} text-left`}>Bill #</th>
                           <th className={`${th} text-left`}>Time</th>
                           <th className={`${th} text-left`}>Customer</th>
-                          <th className={`${th} text-left`}>Rep</th>
+                          <th className={`${th} text-left`}>Cashier</th>
                           <th className={`${th} text-right`}>Returns</th>
                           <th className={`${th} text-right`}>Net Total</th>
                           <th className={`${th} text-right`}>Cash</th>
@@ -498,7 +498,7 @@ export const LoadingDetailModal: React.FC<LoadingDetailModalProps> = ({ loadingI
               {/* Expenses */}
               {d.expenses.length > 0 && (
                 <section>
-                  <SectionTitle icon={<Fuel className="w-3.5 h-3.5 text-slate-500" />}>Trip Expenses ({d.expenses.length})</SectionTitle>
+                  <SectionTitle icon={<Fuel className="w-3.5 h-3.5 text-slate-500" />}>Outlet Expenses ({d.expenses.length})</SectionTitle>
                   <div className="border border-slate-200 rounded-xl overflow-x-auto">
                     <table className="w-full text-xs min-w-[480px]">
                       <thead className="bg-slate-50 border-b border-slate-100">

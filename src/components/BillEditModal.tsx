@@ -390,7 +390,7 @@ export const BillEditModal: React.FC<BillEditModalProps> = ({ order, editorUserI
                   {payMode !== null && order.tripSettled && (
                     <p className="text-[11px] text-amber-700 mt-1 flex items-start gap-1">
                       <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-px" />
-                      This lorry trip is already settled. Its handed-over cash will not change; sales and credit figures will.
+                      This outlet day is already settled. Its handed-over cash will not change; sales and credit figures will.
                     </p>
                   )}
                 </>

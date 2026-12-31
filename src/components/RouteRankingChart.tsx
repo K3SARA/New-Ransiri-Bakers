@@ -64,7 +64,7 @@ export const RouteRankingChart: React.FC<RouteRankingChartProps> = ({
         </div>
       </div>
 
-      {/* Headline: which route leads */}
+      {/* Headline: which outlet leads */}
       {leader ? (
         <p className="text-xs text-[#666666] mb-3">
           Highest: <strong className="text-[#191919]">{leader.label}</strong>{' '}
@@ -142,7 +142,7 @@ export const RouteRankingChart: React.FC<RouteRankingChartProps> = ({
 
       {zeroCount > 0 && ranked.length > 0 && (
         <p className="text-[10px] text-[#666666] mt-3">
-          {zeroCount} other {zeroCount === 1 ? 'route' : 'routes'} with none.
+          {zeroCount} other {zeroCount === 1 ? 'outlet' : 'outlets'} with none.
         </p>
       )}
     </div>

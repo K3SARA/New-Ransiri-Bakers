@@ -6,7 +6,7 @@ import {
   Printer,
   ChevronDown,
   ChevronRight,
-  Truck,
+  Store,
   Filter,
   CheckCircle2,
   Package,
@@ -66,7 +66,7 @@ export const FreeIssues: React.FC<FreeIssuesProps> = ({ embedded = false, isActi
   useEffect(() => {
     LorryService.getAll()
       .then(setLorries)
-      .catch((err) => console.error('Failed to load lorries', err));
+      .catch((err) => console.error('Failed to load outlets', err));
   }, []);
 
   useLiveRefresh(() => {
@@ -290,7 +290,7 @@ export const FreeIssues: React.FC<FreeIssuesProps> = ({ embedded = false, isActi
     // Bill-by-bill breakdown section
     csvContent += '\n\nDetailed Customer Invoices Breakdown (Standard vs Extra Free Issues)\n';
     csvContent +=
-      'SKU,Product Name,Date,System Bill #,Paper Slip #,Customer Code,Customer Name,Lorry / Source,Paid Qty,Standard Free,Extra Free Given,Total Free Given,Extra Free Value,Total Free Value\n';
+      'SKU,Product Name,Date,System Bill #,Paper Slip #,Customer Code,Customer Name,Outlet,Paid Qty,Standard Free,Extra Free Given,Total Free Given,Extra Free Value,Total Free Value\n';
 
     processedItems.forEach((item) => {
       item.bills.forEach((bill) => {
@@ -353,7 +353,7 @@ export const FreeIssues: React.FC<FreeIssuesProps> = ({ embedded = false, isActi
         {
           title: 'Bill-by-bill Breakdown',
           columns: [
-            { label: 'Date' }, { label: 'Bill #' }, { label: 'Customer' }, { label: 'Lorry' }, { label: 'Product' },
+            { label: 'Date' }, { label: 'Bill #' }, { label: 'Customer' }, { label: 'Outlet' }, { label: 'Product' },
             { label: 'Paid', align: 'right' }, { label: 'Std Free', align: 'right' }, { label: 'Extra Free', align: 'right' },
             { label: 'Total Free', align: 'right' }, { label: 'Free Value', align: 'right' }
           ],
@@ -567,13 +567,13 @@ export const FreeIssues: React.FC<FreeIssuesProps> = ({ embedded = false, isActi
 
             {/* Lorry Selector */}
             <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
-              <Truck className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <Store className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               <select
                 value={selectedLorryId}
                 onChange={(e) => setSelectedLorryId(e.target.value)}
                 className="bg-transparent text-xs font-semibold text-slate-800 outline-none cursor-pointer"
               >
-                <option value="ALL">All Lorries & Counter</option>
+                <option value="ALL">All Outlets & Counter</option>
                 {lorries.map((l) => (
                   <option key={l.id} value={l.id}>
                     {l.vehicleNumber} ({l.driverName})
@@ -894,7 +894,7 @@ export const FreeIssues: React.FC<FreeIssuesProps> = ({ embedded = false, isActi
                                         <th className="py-2 px-3">System Bill #</th>
                                         <th className="py-2 px-3">Paper Slip #</th>
                                         <th className="py-2 px-3">Customer Client</th>
-                                        <th className="py-2 px-3">Channel / Lorry</th>
+                                        <th className="py-2 px-3">Outlet</th>
                                         <th className="py-2 px-3 text-right">Paid Qty</th>
                                         <th className="py-2 px-3 text-right">Standard Free</th>
                                         <th className="py-2 px-3 text-right text-amber-800">Extra / Special Free</th>

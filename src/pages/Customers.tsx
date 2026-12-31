@@ -7,7 +7,6 @@ import {
   Edit3, 
   ShoppingBag, 
   Building2,
-  Compass,
   X,
   Wallet,
   Receipt,
@@ -16,8 +15,8 @@ import {
   CheckCircle2,
   AlertTriangle
 } from 'lucide-react';
-import { CustomerService, RouteService } from '../services/api';
-import { Customer, Order, Route, CustomerPayment } from '../types';
+import { CustomerService } from '../services/api';
+import { Customer, Order, CustomerPayment } from '../types';
 import { CustomerModal } from '../components/CustomerModal';
 import { CustomerPaymentModal } from '../components/CustomerPaymentModal';
 import { CustomerReceiptModal } from '../components/CustomerReceiptModal';
@@ -32,8 +31,6 @@ interface CustomersProps {
 export const Customers: React.FC<CustomersProps> = ({ onViewInvoice: _onViewInvoice, isActive }) => {
   const { formatMoney } = useCurrency();
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [routes, setRoutes] = useState<Route[]>([]);
-  const [selectedRouteId, setSelectedRouteId] = useState<string>('ALL');
   const [, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
@@ -56,7 +53,6 @@ export const Customers: React.FC<CustomersProps> = ({ onViewInvoice: _onViewInvo
   const [customerPayments, setCustomerPayments] = useState<CustomerPayment[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [successNotification, setSuccessNotification] = useState<string | null>(null);
-  const [unassignedCount, setUnassignedCount] = useState<number>(0);
 
   // Delete Confirmation Modal
   const [deletingCustomer, setDeletingCustomer] = useState<Customer | null>(null);
@@ -65,14 +61,7 @@ export const Customers: React.FC<CustomersProps> = ({ onViewInvoice: _onViewInvo
 
   const loadData = async () => {
     try {
-      const [custList, routeList, unassignedList] = await Promise.all([
-        CustomerService.getAll(search, selectedRouteId !== 'ALL' ? selectedRouteId : undefined),
-        RouteService.getAll(),
-        CustomerService.getAll(undefined, 'UNASSIGNED').catch(() => [])
-      ]);
-      setCustomers(custList);
-      setRoutes(routeList);
-      setUnassignedCount(Array.isArray(unassignedList) ? unassignedList.length : 0);
+      setCustomers(await CustomerService.getAll(search));
     } catch (err) {
       console.error('Failed to load customers', err);
     } finally {
@@ -84,7 +73,7 @@ export const Customers: React.FC<CustomersProps> = ({ onViewInvoice: _onViewInvo
 
   useEffect(() => {
     loadData();
-  }, [search, selectedRouteId]);
+  }, [search]);
 
   const openAddModal = () => {
     setEditingCustomer(null);
@@ -189,7 +178,7 @@ export const Customers: React.FC<CustomersProps> = ({ onViewInvoice: _onViewInvo
             <span>Accounts & Debt Ledger</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1D1D1F]">
-            Retail Accounts & Routes
+            Customer Accounts
           </h1>
           <p className="text-slate-500 text-xs sm:text-sm mt-0.5 sm:mt-1">
             Manage store credit, collect customer balances, and issue official settlement receipts.
@@ -233,36 +222,7 @@ export const Customers: React.FC<CustomersProps> = ({ onViewInvoice: _onViewInvo
         </div>
       )}
 
-      {/* Legacy / Unassigned Route Warning Banner */}
-      {unassignedCount > 0 && (
-        <div className="p-3.5 sm:p-4 bg-amber-50 border-2 border-amber-300 rounded-2xl sm:rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-950 text-xs sm:text-sm animate-fadeIn shadow-2xs">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-amber-200/80 text-amber-800 flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-4.5 h-4.5 text-amber-700 stroke-[2.5]" />
-            </div>
-            <div>
-              <span className="font-bold text-amber-950 block sm:inline">
-                {unassignedCount} Retail Account{unassignedCount > 1 ? 's' : ''} Missing an Assigned Route!
-              </span>{' '}
-              <span className="text-amber-800 text-xs font-normal">
-                Lorries only display customers matching their route. Please assign a route to each account.
-              </span>
-            </div>
-          </div>
-          <button
-            onClick={() => setSelectedRouteId('UNASSIGNED')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 cursor-pointer shadow-2xs ${
-              selectedRouteId === 'UNASSIGNED'
-                ? 'bg-amber-700 text-white'
-                : 'bg-amber-600 hover:bg-amber-700 text-white'
-            }`}
-          >
-            Review Unassigned ({unassignedCount})
-          </button>
-        </div>
-      )}
-
-      {/* Search & Route Filter Bar */}
+      {/* Search Bar */}
       <div className="bg-white p-3.5 sm:p-4 rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4">
         <div className="relative w-full sm:w-96">
           <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />
@@ -275,44 +235,7 @@ export const Customers: React.FC<CustomersProps> = ({ onViewInvoice: _onViewInvo
           />
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
-          <button
-            onClick={() => setSelectedRouteId('ALL')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap ${
-              selectedRouteId === 'ALL'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            All Routes ({customers.length})
-          </button>
-          {unassignedCount > 0 && (
-            <button
-              onClick={() => setSelectedRouteId('UNASSIGNED')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
-                selectedRouteId === 'UNASSIGNED'
-                  ? 'bg-amber-600 text-white shadow-sm'
-                  : 'bg-amber-100 text-amber-900 hover:bg-amber-200 border border-amber-300'
-              }`}
-            >
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
-              <span>Needs Route ({unassignedCount})</span>
-            </button>
-          )}
-          {routes.map(r => (
-            <button
-              key={r.id}
-              onClick={() => setSelectedRouteId(r.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap ${
-                selectedRouteId === r.id
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {r.code}
-            </button>
-          ))}
-        </div>
+        <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">{customers.length} accounts</span>
       </div>
 
       {/* Customer Cards Grid */}
@@ -349,18 +272,6 @@ export const Customers: React.FC<CustomersProps> = ({ onViewInvoice: _onViewInvo
                   <p className="text-xs text-slate-500 font-medium flex items-center gap-1.5 mt-1">
                     <Building2 className="w-3.5 h-3.5 text-slate-400" /> {c.companyName}
                   </p>
-                )}
-
-                {c.route ? (
-                  <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 bg-blue-50 text-blue-700 rounded-lg">
-                    <Compass className="w-3 h-3" />
-                    <span>{c.route.name}</span>
-                  </div>
-                ) : (
-                  <div className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 rounded-lg">
-                    <AlertTriangle className="w-3 h-3 text-amber-700" />
-                    <span>⚠️ No Route Assigned</span>
-                  </div>
                 )}
 
                 <div className="mt-4 space-y-2 text-xs text-slate-600">
@@ -549,7 +460,7 @@ export const Customers: React.FC<CustomersProps> = ({ onViewInvoice: _onViewInvo
                                 day: 'numeric',
                                 year: 'numeric'
                               })}
-                              {order.lorry ? ` • Lorry ${order.lorry.vehicleNumber}` : ' • Warehouse Direct'}
+                              {order.lorry ? ` • Outlet ${order.lorry.vehicleNumber}` : ' • Warehouse Direct'}
                             </p>
                           </div>
 

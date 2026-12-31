@@ -26,12 +26,12 @@ const SampleReceipt: React.FC = () => (
       <p className="text-[11.5px] font-bold">Tel: 0717874286 / 0717914437</p>
     </div>
     <div className="border-t-2 border-black my-1.5" />
-    <div className="text-center font-black text-xs py-0.5 tracking-wider uppercase">*** SALES REP BILLS SUMMARY ***</div>
+    <div className="text-center font-black text-xs py-0.5 tracking-wider uppercase">*** OUTLET BILLS SUMMARY ***</div>
     <div className="border-t border-black border-dashed my-1.5" />
     <div className="space-y-0.5 text-[11.5px]">
       <div className="flex justify-between"><span>Date: 12/9/2026</span><span>Time: 17:29</span></div>
-      <div className="flex justify-between font-bold"><span>Rep: NISSANKA</span><span>Van: LH-0761</span></div>
-      <div className="flex justify-between"><span>Route: DAWLAGALA</span><span>Driver: NALEEN</span></div>
+      <div className="flex justify-between font-bold"><span>Cashier: NISSANKA</span><span>Outlet: KANDY</span></div>
+      <div className="flex justify-between"><span>Manager: NALEEN</span></div>
     </div>
     <div className="border-t border-black border-dashed my-2" />
     <div className="space-y-1 text-xs">

@@ -7,7 +7,7 @@ import {
   Plus,
   Search,
   CheckCircle2,
-  Truck,
+  Store,
   Printer,
   X,
   UserCheck,
@@ -112,7 +112,7 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
       await HrService.syncStaff();
       await loadEmployees();
       await loadSummary();
-      alert('Staff directory synchronized! Sales Reps and Lorry Drivers auto-assigned from fleet.');
+      alert('Staff directory synchronized! Outlet Cashiers and Managers added automatically from the outlets.');
     } catch (e: any) {
       alert(e.response?.data?.error || 'Failed to sync staff');
     } finally {
@@ -125,7 +125,7 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
       const data = await LorryService.getAll();
       setLorries(data);
     } catch (e) {
-      console.error('Failed to load lorries', e);
+      console.error('Failed to load outlets', e);
     }
   };
 
@@ -347,7 +347,7 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Manage distribution employees, daily attendance, cash advances, and monthly salary payslips.
+            Manage employees, daily attendance, cash advances, and monthly salary payslips.
           </p>
         </div>
 
@@ -359,10 +359,10 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
                 onClick={handleSyncStaff}
                 disabled={syncingStaff}
                 className="flex items-center gap-1.5 px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
-                title="Automatically detect and import Sales Reps & Lorry Drivers from fleet"
+                title="Automatically detect and import Outlet Cashiers & Managers from outlets"
               >
                 <RefreshCw className={`w-3.5 h-3.5 text-blue-600 ${syncingStaff ? 'animate-spin' : ''}`} />
-                <span>Sync Fleet & Reps</span>
+                <span>Sync Outlet Staff</span>
               </button>
 
               <button
@@ -537,12 +537,12 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
           <div className="p-3.5 bg-gradient-to-r from-blue-50/90 via-sky-50/70 to-indigo-50/90 border border-blue-200/80 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-blue-900 shadow-2xs">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <Truck className="w-4 h-4" />
+                <Store className="w-4 h-4" />
               </div>
               <div>
-                <span className="font-bold block text-slate-900 text-[12.5px]">Auto-Synced Fleet & Reps</span>
+                <span className="font-bold block text-slate-900 text-[12.5px]">Auto-Synced Outlet Staff</span>
                 <span className="text-slate-600 text-[11px]">
-                  Sales Reps and Lorry Drivers added in Fleet & Settings are automatically detected, linked to their lorries, and populated in this directory.
+                  Outlet Cashiers and Managers added in Outlets & Settings are automatically detected, linked to their outlets, and populated in this directory.
                 </span>
               </div>
             </div>
@@ -578,7 +578,7 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
                 className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0071E3]/20"
               >
                 <option value="ALL">All Departments</option>
-                <option value="SALES_FLEET">Sales Fleet</option>
+                <option value="SALES_FLEET">Outlet Staff</option>
                 <option value="WAREHOUSE">Warehouse</option>
                 <option value="MANUFACTURING">Manufacturing</option>
                 <option value="ADMIN">Admin / Office</option>
@@ -595,7 +595,7 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
                     <th className="py-3 px-4">Staff Member</th>
                     <th className="py-3 px-4">Designation & Dept</th>
                     <th className="py-3 px-4">Salary Structure</th>
-                    <th className="py-3 px-4">Assigned Fleet</th>
+                    <th className="py-3 px-4">Assigned Outlet</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
@@ -619,12 +619,12 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
                               <span className="font-bold text-slate-900 text-sm">{emp.fullName}</span>
                               {emp.userId && (
                                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
-                                  Rep App User
+                                  Cashier App User
                                 </span>
                               )}
                               {!emp.userId && emp.designation?.toLowerCase().includes('driver') && (
                                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
-                                  Fleet Driver
+                                  Outlet Manager
                                 </span>
                               )}
                             </div>
@@ -636,7 +636,7 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
                             <span className="font-semibold text-slate-800">{emp.designation}</span>
                             <div className="text-[11px] text-slate-400">
                               {emp.department === 'SALES_FLEET'
-                                ? 'Sales Fleet'
+                                ? 'Outlet Staff'
                                 : emp.department === 'MANUFACTURING'
                                 ? 'Manufacturing'
                                 : emp.department === 'WAREHOUSE'
@@ -668,12 +668,12 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
                             {assignedLorry ? (
                               <div className="space-y-0.5">
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 font-semibold rounded-lg text-[11px] border border-blue-100">
-                                  <Truck className="w-3 h-3" />
+                                  <Store className="w-3 h-3" />
                                   {assignedLorry.vehicleNumber}
                                 </span>
                                 {assignedLorry.driverName && emp.designation?.toLowerCase().includes('rep') && (
                                   <span className="text-[10px] text-slate-400 block">
-                                    Driver: {assignedLorry.driverName}
+                                    Manager: {assignedLorry.driverName}
                                   </span>
                                 )}
                               </div>
@@ -792,7 +792,7 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
                           </td>
                           <td className="py-3 px-4 text-slate-500">
                             {emp.department === 'SALES_FLEET'
-                              ? 'Sales Fleet'
+                              ? 'Outlet Staff'
                               : emp.department === 'MANUFACTURING'
                               ? 'Manufacturing'
                               : emp.department === 'WAREHOUSE'
@@ -1326,7 +1326,7 @@ const AddEditEmployeeModal: React.FC<AddEditEmployeeModalProps> = ({
 
           {/* Job & Fleet */}
           <div className="space-y-3 pt-2 border-t border-slate-100">
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Job Role & Fleet Route</h3>
+            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Job Role & Outlet</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold text-slate-700 block mb-1">Designation *</label>
@@ -1335,7 +1335,7 @@ const AddEditEmployeeModal: React.FC<AddEditEmployeeModalProps> = ({
                   required
                   value={formData.designation || ''}
                   onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
-                  placeholder="Sales Rep / Lorry Driver / Storekeeper"
+                  placeholder="Cashier / Outlet Manager / Baker"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </div>
@@ -1347,7 +1347,7 @@ const AddEditEmployeeModal: React.FC<AddEditEmployeeModalProps> = ({
                   onChange={(e) => setFormData({ ...formData, department: e.target.value as EmployeeDepartment })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0071E3]/20"
                 >
-                  <option value="SALES_FLEET">Sales Fleet (Rep / Driver)</option>
+                  <option value="SALES_FLEET">Outlet Staff</option>
                   <option value="WAREHOUSE">Warehouse / Logistics</option>
                   <option value="MANUFACTURING">Manufacturing / Bakery</option>
                   <option value="ADMIN">Admin / Management</option>
@@ -1368,13 +1368,13 @@ const AddEditEmployeeModal: React.FC<AddEditEmployeeModalProps> = ({
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">Assigned Lorry (For Commission)</label>
+                <label className="text-xs font-semibold text-slate-700 block mb-1">Assigned Outlet (For Commission)</label>
                 <select
                   value={formData.lorryId || ''}
                   onChange={(e) => setFormData({ ...formData, lorryId: e.target.value || null })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0071E3]/20"
                 >
-                  <option value="">No Lorry Assigned</option>
+                  <option value="">No Outlet Assigned</option>
                   {lorries.map((l) => (
                     <option key={l.id} value={l.id}>
                       {l.vehicleNumber} ({l.driverName})
@@ -1738,7 +1738,7 @@ const RunPayrollModal: React.FC<RunPayrollModalProps> = ({
             </div>
             <div>
               <h2 className="font-bold text-slate-900 text-base">Generate Payslip</h2>
-              <p className="text-xs text-slate-500">Auto-calculates attendance, route commission & deductions</p>
+              <p className="text-xs text-slate-500">Auto-calculates attendance, sales commission & deductions</p>
             </div>
           </div>
           <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-700 rounded-xl transition">
@@ -1847,7 +1847,7 @@ const RunPayrollModal: React.FC<RunPayrollModalProps> = ({
                   )}
                   {preview.salesCommission > 0 && (
                     <div className="flex justify-between text-blue-600 font-semibold">
-                      <span>Route Commission:</span>
+                      <span>Sales Commission:</span>
                       <span className="font-mono">{formatMoney(preview.salesCommission)}</span>
                     </div>
                   )}

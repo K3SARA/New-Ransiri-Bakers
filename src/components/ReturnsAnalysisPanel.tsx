@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BarChart3, ChevronDown, ChevronRight, Package, Printer, Route as RouteIcon, Search, Users } from 'lucide-react';
+import { BarChart3, ChevronDown, ChevronRight, Package, Printer, Store, Search, Users } from 'lucide-react';
 import { printReport, fmtDate, PrintTable } from '../utils/reportPrint';
 import { useCurrency } from '../context/CurrencyContext';
 import { VehicleReturnItemDetail } from '../types';
@@ -12,7 +12,7 @@ interface ReturnsAnalysisPanelProps {
   scopeLabel: string;
 }
 
-type View = 'ROUTE' | 'CUSTOMER' | 'ITEM';
+type View = 'OUTLET' | 'CUSTOMER' | 'ITEM';
 type Condition = 'ALL' | 'DAMAGE' | 'RESALE';
 
 interface Agg {
@@ -27,7 +27,7 @@ interface Agg {
   value: number;
   bills: Set<string>;
   customers: Set<string>;
-  routes: Set<string>;
+  outlets: Set<string>;
   products: Set<string>;
   lastDate: string;
   reasons: Map<string, number>;
@@ -36,7 +36,7 @@ interface Agg {
 
 const newAgg = (key: string, label: string, code = ''): Agg => ({
   key, label, code, units: 0, damageUnits: 0, resaleUnits: 0, damageValue: 0, resaleValue: 0, value: 0,
-  bills: new Set(), customers: new Set(), routes: new Set(), products: new Set(), lastDate: '', reasons: new Map(), lines: []
+  bills: new Set(), customers: new Set(), outlets: new Set(), products: new Set(), lastDate: '', reasons: new Map(), lines: []
 });
 
 const addLine = (a: Agg, r: VehicleReturnItemDetail) => {
@@ -51,7 +51,7 @@ const addLine = (a: Agg, r: VehicleReturnItemDetail) => {
   }
   a.bills.add(r.orderId);
   a.customers.add(r.customerId);
-  a.routes.add(r.routeName || '-');
+  a.outlets.add(r.vehicleNumber || 'Warehouse');
   a.products.add(r.productId);
   if (!a.lastDate || r.date > a.lastDate) a.lastDate = r.date;
   const reason = (r.reason || '').trim();
@@ -82,13 +82,13 @@ const topReason = (a: Agg) => {
   return best;
 };
 
-const routeKey = (r: VehicleReturnItemDetail): [string, string, string] => [r.routeName || 'No Route', r.routeName || 'No Route', r.routeCode || ''];
+const outletKey = (r: VehicleReturnItemDetail): [string, string, string] => [r.vehicleNumber || 'Warehouse', r.vehicleNumber || 'Warehouse', ''];
 const customerKey = (r: VehicleReturnItemDetail): [string, string, string] => [r.customerId || r.customerName, r.customerName, r.customerCode || ''];
 const productKey = (r: VehicleReturnItemDetail): [string, string, string] => [r.productId, r.productName, r.sku];
 
 export const ReturnsAnalysisPanel: React.FC<ReturnsAnalysisPanelProps> = ({ items, periodLabel, scopeLabel }) => {
   const { formatMoney } = useCurrency();
-  const [view, setView] = useState<View>('ROUTE');
+  const [view, setView] = useState<View>('OUTLET');
   const [condition, setCondition] = useState<Condition>('ALL');
   const [search, setSearch] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -97,7 +97,7 @@ export const ReturnsAnalysisPanel: React.FC<ReturnsAnalysisPanelProps> = ({ item
   const totalValue = lines.reduce((s, r) => s + r.total, 0);
   const totalUnits = lines.reduce((s, r) => s + r.quantity, 0);
 
-  const byRoute = useMemo(() => groupBy(lines, routeKey), [lines]);
+  const byOutlet = useMemo(() => groupBy(lines, outletKey), [lines]);
   const byCustomer = useMemo(() => groupBy(lines, customerKey), [lines]);
   const byItem = useMemo(() => groupBy(lines, productKey), [lines]);
 
@@ -105,7 +105,7 @@ export const ReturnsAnalysisPanel: React.FC<ReturnsAnalysisPanelProps> = ({ item
   const matches = (a: Agg) => !q || a.label.toLowerCase().includes(q) || a.code.toLowerCase().includes(q);
   const shownCustomers = byCustomer.filter(matches);
   const shownItems = byItem.filter(matches);
-  const shownRoutes = byRoute.filter(matches);
+  const shownOutlets = byOutlet.filter(matches);
 
   const pct = (v: number) => (totalValue > 0 ? `${Math.round((v / totalValue) * 100)}%` : '-');
   const conditionLabel = condition === 'ALL' ? 'Damage & resale' : condition === 'DAMAGE' ? 'Damage / expired only' : 'Good resale only';
@@ -143,29 +143,29 @@ export const ReturnsAnalysisPanel: React.FC<ReturnsAnalysisPanelProps> = ({ item
     let title = '';
     let tables: PrintTable[] = [];
 
-    if (view === 'ROUTE') {
-      title = 'Returns by Route';
+    if (view === 'OUTLET') {
+      title = 'Returns by Outlet';
       tables = [
         {
-          title: `Routes (${shownRoutes.length})`,
+          title: `Outlets (${shownOutlets.length})`,
           columns: [
-            { label: '#' }, { label: 'Route' }, { label: 'Bills', align: 'right' }, { label: 'Customers', align: 'right' },
+            { label: '#' }, { label: 'Outlet' }, { label: 'Bills', align: 'right' }, { label: 'Customers', align: 'right' },
             { label: 'Units', align: 'right' }, { label: 'Damage', align: 'right' }, { label: 'Resale', align: 'right' },
             { label: 'Total Value', align: 'right' }, { label: 'Share', align: 'right' }
           ],
-          rows: shownRoutes.map((a, i) => [
+          rows: shownOutlets.map((a, i) => [
             String(i + 1), `${a.code ? `${a.code} ` : ''}${a.label}`, String(a.bills.size), String(a.customers.size),
             String(a.units), m(a.damageValue), m(a.resaleValue), m(a.value), pct(a.value)
           ]),
           footer: [
             '', 'Total', String(new Set(lines.map((r) => r.orderId)).size), String(new Set(lines.map((r) => r.customerId)).size),
             String(totalUnits),
-            m(shownRoutes.reduce((s, a) => s + a.damageValue, 0)), m(shownRoutes.reduce((s, a) => s + a.resaleValue, 0)),
-            m(shownRoutes.reduce((s, a) => s + a.value, 0)), ''
+            m(shownOutlets.reduce((s, a) => s + a.damageValue, 0)), m(shownOutlets.reduce((s, a) => s + a.resaleValue, 0)),
+            m(shownOutlets.reduce((s, a) => s + a.value, 0)), ''
           ],
           emptyText: 'No returns in this period.'
         },
-        ...shownRoutes.map((a) => ({
+        ...shownOutlets.map((a) => ({
           title: `${a.code ? `${a.code} • ` : ''}${a.label} — items returned (${m(a.value)})`,
           columns: [
             { label: '#' }, { label: 'Item' }, { label: 'Units', align: 'right' as const }, { label: 'Value', align: 'right' as const },
@@ -180,11 +180,11 @@ export const ReturnsAnalysisPanel: React.FC<ReturnsAnalysisPanelProps> = ({ item
         {
           title: `Customers (${shownCustomers.length})`,
           columns: [
-            { label: '#' }, { label: 'Customer' }, { label: 'Route' }, { label: 'Bills', align: 'right' }, { label: 'Units', align: 'right' },
+            { label: '#' }, { label: 'Customer' }, { label: 'Outlet' }, { label: 'Bills', align: 'right' }, { label: 'Units', align: 'right' },
             { label: 'Damage', align: 'right' }, { label: 'Resale', align: 'right' }, { label: 'Total Value', align: 'right' }, { label: 'Share', align: 'right' }
           ],
           rows: shownCustomers.map((a, i) => [
-            String(i + 1), `${a.label}${a.code ? ` (${a.code})` : ''}`, Array.from(a.routes).join(', '), String(a.bills.size),
+            String(i + 1), `${a.label}${a.code ? ` (${a.code})` : ''}`, Array.from(a.outlets).join(', '), String(a.bills.size),
             String(a.units), m(a.damageValue), m(a.resaleValue), m(a.value), pct(a.value)
           ]),
           footer: [
@@ -211,12 +211,12 @@ export const ReturnsAnalysisPanel: React.FC<ReturnsAnalysisPanelProps> = ({ item
           title: `Items (${shownItems.length})`,
           columns: [
             { label: '#' }, { label: 'Item' }, { label: 'Units', align: 'right' }, { label: 'Damage Units', align: 'right' },
-            { label: 'Resale Units', align: 'right' }, { label: 'Customers', align: 'right' }, { label: 'Routes', align: 'right' },
+            { label: 'Resale Units', align: 'right' }, { label: 'Customers', align: 'right' }, { label: 'Outlets', align: 'right' },
             { label: 'Main Reason' }, { label: 'Value', align: 'right' }, { label: 'Share', align: 'right' }
           ],
           rows: shownItems.map((a, i) => [
             String(i + 1), `${a.label}${a.code ? ` (${a.code})` : ''}`, String(a.units), String(a.damageUnits), String(a.resaleUnits),
-            String(a.customers.size), String(a.routes.size), topReason(a) || '-', m(a.value), pct(a.value)
+            String(a.customers.size), String(a.outlets.size), topReason(a) || '-', m(a.value), pct(a.value)
           ]),
           footer: [
             '', 'Total', String(shownItems.reduce((s, a) => s + a.units, 0)), String(shownItems.reduce((s, a) => s + a.damageUnits, 0)),
@@ -308,12 +308,12 @@ export const ReturnsAnalysisPanel: React.FC<ReturnsAnalysisPanelProps> = ({ item
             Returns Analysis
           </span>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Which routes, customers and items return the most • {periodLabel} • {scopeLabel}
+            Which outlets, customers and items return the most • {periodLabel} • {scopeLabel}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
-            {tabBtn('ROUTE', <RouteIcon className="w-3.5 h-3.5 text-emerald-600" />, 'By Route')}
+            {tabBtn('OUTLET', <Store className="w-3.5 h-3.5 text-emerald-600" />, 'By Outlet')}
             {tabBtn('CUSTOMER', <Users className="w-3.5 h-3.5 text-blue-600" />, 'By Customer')}
             {tabBtn('ITEM', <Package className="w-3.5 h-3.5 text-amber-600" />, 'By Item')}
           </div>
@@ -343,14 +343,14 @@ export const ReturnsAnalysisPanel: React.FC<ReturnsAnalysisPanelProps> = ({ item
           <p className="py-8 text-center text-xs text-slate-400 font-semibold">No returns recorded for this period.</p>
         ) : (
           <>
-            {view === 'ROUTE' && (
+            {view === 'OUTLET' && (
               <RouteRankingChart
-                title="Return value by route"
+                title="Return value by outlet"
                 subtitle={`${conditionLabel} • ${periodLabel}`}
                 color="#e5484d"
                 formatValue={formatMoney}
                 emptyText="No returns in this period."
-                data={byRoute.map((a) => ({
+                data={byOutlet.map((a) => ({
                   id: a.key,
                   label: a.label,
                   code: a.code,
@@ -366,7 +366,7 @@ export const ReturnsAnalysisPanel: React.FC<ReturnsAnalysisPanelProps> = ({ item
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={view === 'ROUTE' ? 'Search route…' : view === 'CUSTOMER' ? 'Search customer or code…' : 'Search item or SKU…'}
+                placeholder={view === 'OUTLET' ? 'Search outlet…' : view === 'CUSTOMER' ? 'Search customer or code…' : 'Search item or SKU…'}
                 className="w-full pl-8 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
@@ -376,8 +376,8 @@ export const ReturnsAnalysisPanel: React.FC<ReturnsAnalysisPanelProps> = ({ item
                 <thead className="bg-slate-50 border-b border-slate-100">
                   <tr>
                     <th className={`${th} text-left w-8`}>#</th>
-                    <th className={`${th} text-left`}>{view === 'ROUTE' ? 'Route' : view === 'CUSTOMER' ? 'Customer' : 'Item'}</th>
-                    {view === 'CUSTOMER' && <th className={`${th} text-left`}>Route</th>}
+                    <th className={`${th} text-left`}>{view === 'OUTLET' ? 'Outlet' : view === 'CUSTOMER' ? 'Customer' : 'Item'}</th>
+                    {view === 'CUSTOMER' && <th className={`${th} text-left`}>Outlet</th>}
                     {view === 'ITEM' && <th className={`${th} text-right`}>Customers</th>}
                     {view !== 'ITEM' && <th className={`${th} text-right`}>Bills</th>}
                     <th className={`${th} text-right`}>Units</th>
@@ -388,7 +388,7 @@ export const ReturnsAnalysisPanel: React.FC<ReturnsAnalysisPanelProps> = ({ item
                   </tr>
                 </thead>
                 <tbody>
-                  {(view === 'ROUTE' ? shownRoutes : view === 'CUSTOMER' ? shownCustomers : shownItems).map((a, i) => {
+                  {(view === 'OUTLET' ? shownOutlets : view === 'CUSTOMER' ? shownCustomers : shownItems).map((a, i) => {
                     const open = expanded === a.key;
                     const topItems = view === 'CUSTOMER' ? groupBy(a.lines, productKey).slice(0, 3).map((g) => `${g.label} (${g.units})`).join(', ') : '';
                     return (
@@ -405,11 +405,11 @@ export const ReturnsAnalysisPanel: React.FC<ReturnsAnalysisPanelProps> = ({ item
                             </span>
                           </td>
                           <td className={`${td} font-semibold text-slate-800`}>
-                            {view === 'ROUTE' && a.code && <span className="font-mono text-[11px] text-blue-600 mr-1.5">{a.code}</span>}
+                            {view === 'OUTLET' && a.code && <span className="font-mono text-[11px] text-blue-600 mr-1.5">{a.code}</span>}
                             {a.label}
-                            {view !== 'ROUTE' && a.code && <span className="text-slate-400 font-normal"> ({a.code})</span>}
+                            {view !== 'OUTLET' && a.code && <span className="text-slate-400 font-normal"> ({a.code})</span>}
                           </td>
-                          {view === 'CUSTOMER' && <td className={`${td} text-slate-600`}>{Array.from(a.routes).join(', ')}</td>}
+                          {view === 'CUSTOMER' && <td className={`${td} text-slate-600`}>{Array.from(a.outlets).join(', ')}</td>}
                           {view === 'ITEM' && <td className={`${td} text-right text-slate-600`}>{a.customers.size}</td>}
                           {view !== 'ITEM' && <td className={`${td} text-right text-slate-600`}>{a.bills.size}</td>}
                           <td className={`${td} text-right font-mono font-bold text-slate-900`}>{a.units}</td>
@@ -422,7 +422,7 @@ export const ReturnsAnalysisPanel: React.FC<ReturnsAnalysisPanelProps> = ({ item
                             <div className="font-mono font-bold text-slate-900 whitespace-nowrap">
                               {formatMoney(a.value)} <span className="text-[10px] text-slate-400 font-sans font-semibold">{pct(a.value)}</span>
                             </div>
-                            <ShareBar value={a.value} color={view === 'ROUTE' ? '#e5484d' : view === 'CUSTOMER' ? '#257de0' : '#e5a000'} />
+                            <ShareBar value={a.value} color={view === 'OUTLET' ? '#e5484d' : view === 'CUSTOMER' ? '#257de0' : '#e5a000'} />
                           </td>
                         </tr>
                         {open && <Breakdown a={a} by={view === 'ITEM' ? 'CUSTOMER' : 'ITEM'} />}

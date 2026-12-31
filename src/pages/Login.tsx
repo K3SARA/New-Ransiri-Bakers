@@ -174,7 +174,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
           {/* Subtext & Server Config Toggle */}
           <div className="text-center pt-1 flex items-center justify-center gap-2">
             <span className="text-[11px] text-slate-400 hover:text-slate-600 transition cursor-default">
-              Offline Distributor Management
+              Manufacturing & Outlet Management
             </span>
             <span className="text-slate-300">•</span>
             <button
