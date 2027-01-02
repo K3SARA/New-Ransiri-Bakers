@@ -104,7 +104,7 @@ const NOISE_COLUMNS: Array<[string, string[]]> = [
   ['LorryStock', ['quantity', 'freeQuantity']],
   ['LorryLoading', ['totalLoadedItems', 'totalSoldItems', 'totalFreeItems', 'totalReturnedItems']],
   ['LorryLoadingItem', DECIMAL_QTY_COLUMNS[2][1]],
-  ['Product', ['currentStock', 'freeStock', 'damageStock']]
+  ['Product', ['currentStock', 'freeStock', 'damageStock', 'productionStock']]
 ];
 async function roundQtyNoise(db: any) {
   const pg = isPostgresDb();
@@ -128,6 +128,7 @@ async function ensureSchemaUpgrades() {
     ['Lorry', 'address', 'TEXT', 'TEXT'],
     ['Product', 'isConsumable', 'BOOLEAN NOT NULL DEFAULT false', 'BOOLEAN NOT NULL DEFAULT false'],
     ['Product', 'section', 'TEXT', 'TEXT'],
+    ['Product', 'productionStock', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0'],
     ['ProductionRun', 'materialsIssued', 'BOOLEAN NOT NULL DEFAULT false', 'BOOLEAN NOT NULL DEFAULT false'],
     ['ProductionRun', 'reportedQuantity', 'INTEGER', 'INTEGER'],
     ['Attendance', 'workedHours', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0'],
@@ -1163,6 +1164,7 @@ app.post('/api/backup/import', async (req: Request, res: Response) => {
           currentStock: Number(p.currentStock) || 0,
           freeStock: Number(p.freeStock) || 0,
           damageStock: Number(p.damageStock) || 0,
+          productionStock: Number(p.productionStock) || 0,
           minStockAlert: Number(p.minStockAlert) || 10,
           freeRatioBuy: Number(p.freeRatioBuy) || 0,
           freeRatioGet: Number(p.freeRatioGet) || 0,
@@ -1819,7 +1821,7 @@ app.get('/api/products', async (req: Request, res: Response) => {
     });
 
     if (lowStock === 'true') {
-      const filtered = products.filter(p => p.currentStock <= p.minStockAlert);
+      const filtered = products.filter(p => p.currentStock + (p.isFilling ? p.productionStock : 0) <= p.minStockAlert);
       return res.json(filtered);
     }
 
@@ -2180,6 +2182,9 @@ app.delete('/api/products/:id', async (req: Request, res: Response) => {
       return res.json({ message: 'Product already removed or does not exist.' });
     }
 
+    if (existing.productionStock > 0) {
+      return res.status(400).json({ error: 'Some of this item is still in Production Stock. Send it back to Main Stock first.' });
+    }
     const orderItemsCount = await prisma.orderItem.count({ where: { productId: id } });
     if (orderItemsCount > 0) {
       return res.status(400).json({ error: 'Cannot delete product with existing order history.' });
@@ -5925,7 +5930,7 @@ app.get('/api/reports/dashboard-stats', async (req: Request, res: Response) => {
       })
     ]);
 
-    const lowStockProducts = (allProducts as any[]).filter((p: any) => p.currentStock <= p.minStockAlert);
+    const lowStockProducts = (allProducts as any[]).filter((p: any) => p.currentStock + (p.isFilling ? p.productionStock : 0) <= p.minStockAlert);
     const validOrders = (periodOrders as any[]).filter((o: any) => o.status !== 'CANCELLED');
     const revenueToday = validOrders.reduce((acc: number, order: any) => acc + order.netTotal, 0);
     // Cash taken on the bill itself. Later collections also raise cashReceived, but those are already

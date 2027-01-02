@@ -126,6 +126,14 @@ async function takeFromMain(tx: any, productId: string, qty: number, free: numbe
   }
 }
 
+/** Take ingredients from the production area. */
+async function takeFromProduction(tx: any, productId: string, qty: number) {
+  const done = await tx.product.updateMany({ where: { id: productId, productionStock: { gte: qty - EPS } }, data: { productionStock: { decrement: qty } } });
+  if (done.count) return;
+  const p = await tx.product.findUnique({ where: { id: productId } });
+  throw new Error(`Not enough "${p?.name || 'item'}" in Production Stock. Needed: ${D.roundQty(qty)} ${p?.unit || ''}. In production: ${D.roundQty(p?.productionStock || 0)} ${p?.unit || ''}. Ask the owner to send more.`);
+}
+
 /** Same product on two rows becomes one row; empty rows are dropped. */
 export async function mergeRows(tx: any, items: any[]) {
   const wanted = new Map<string, { qty: number; free: number }>();
@@ -194,8 +202,15 @@ async function deliver(tx: any, issue: any) {
       }
     });
     if (transfer && issue.transferId) await tx.lorryTransfer.update({ where: { id: issue.transferId }, data: { toLoadingId: sheet.id } });
+  } else if (issue.kind === 'PRODUCTION' && !issue.runId) {
+    for (const i of items) await tx.product.update({ where: { id: i.productId }, data: { productionStock: { increment: i.receivedQty } } });
+  } else if (issue.kind === 'RETURN') {
+    for (const i of items) {
+      await tx.product.update({ where: { id: i.productId }, data: { currentStock: { increment: i.receivedQty } } });
+      await move(tx, i.productId, 'PRODUCTION_RETURN', i.receivedQty, issue.issueNumber, 'Came back from production');
+    }
   } else if (issue.kind === 'PRODUCTION' && issue.runId) {
-    // The batch cost follows what really reached production
+    // Batches started before Production Stock existed took their ingredients straight from main stock. The batch cost follows what really reached production
     const run = await tx.productionRun.findUniqueOrThrow({ where: { id: issue.runId }, include: { items: true } });
     let material = 0;
     for (const line of run.items) {
@@ -220,6 +235,9 @@ async function adjustSource(tx: any, issue: any, item: any, qty: number, free: n
     await bumpOutlet(tx, issue.fromLorryId, item.productId, qty, free);
     const { sheet } = await openSheet(tx, issue.fromLorryId, why);
     await bumpLine(tx, sheet, item.productId, { transferredInQty: Math.max(0, qty), transferredInFreeQty: Math.max(0, free), transferredOutQty: Math.max(0, -qty), transferredOutFreeQty: Math.max(0, -free) });
+  } else if (issue.kind === 'RETURN') {
+    if (qty < 0) await takeFromProduction(tx, item.productId, -qty);
+    else await tx.product.update({ where: { id: item.productId }, data: { productionStock: { increment: qty } } });
   } else if (qty < 0 || free < 0) {
     await takeFromMain(tx, item.productId, Math.max(0, -qty), Math.max(0, -free));
   } else {
@@ -230,13 +248,16 @@ async function adjustSource(tx: any, issue: any, item: any, qty: number, free: n
   }
 }
 
+const PRODUCTION = 'Production';
 const itemDiff = (i: any) => ({ qty: D.roundQty((i.receivedQty || 0) - i.issuedQty), free: D.roundQty((i.receivedFreeQty || 0) - i.issuedFreeQty) });
 
 function assertMayReceive(user: SessionUser, issue: any) {
   const toOutlet = issue.kind === 'OUTLET' || issue.kind === 'TRANSFER';
   if (isManagement(user)) return;
   if (user.role === 'REP' && toOutlet && issue.lorryId === user.lorryId) return;
-  if (user.role === 'STORE' && !toOutlet) return;
+  // Who sends ingredients does not count them: production counts what arrives there, the store what comes back
+  if (user.role === 'STORE' && (issue.kind === 'SECTION' || issue.kind === 'RETURN')) return;
+  if (user.role === 'PRODUCTION' && (issue.kind === 'PRODUCTION' || (issue.kind === 'SECTION' && issue.section === PRODUCTION))) return;
   throw new Error(toOutlet ? 'Only the outlet that receives the goods (or a manager) can count them.' : 'You cannot receive this delivery.');
 }
 
@@ -253,7 +274,7 @@ async function receiveIssue(user: SessionUser, id: string, body: any) {
       const n = Number(raw);
       if (raw === undefined || raw === null || raw === '' || !Number.isFinite(n) || n < 0) throw new Error(`Please count "${i.productName}".`);
       const total = D.roundQty(n);
-      D.assertQtyAllowed({ name: i.productName, unit: i.unit }, ...(issue.kind === 'PRODUCTION' ? [] : [total]));
+      D.assertQtyAllowed({ name: i.productName, unit: i.unit }, ...(issue.kind === 'PRODUCTION' || issue.kind === 'RETURN' ? [] : [total]));
       // One count per item: regular units first, the rest are the free ones; anything extra is regular
       const sent = D.roundQty(i.issuedQty + i.issuedFreeQty);
       const free = Math.min(i.issuedFreeQty, Math.max(0, D.roundQty(total - i.issuedQty)));
@@ -554,7 +575,7 @@ async function billMissing(tx: any, p: any, qty: number) {
   return order;
 }
 
-/** Finished goods enter main stock. */
+/** Finished goods enter main stock. Fillings stay in production, where the next batch uses them. */
 async function finishBatch(tx: any, run: any, qty: number) {
   if (!run.materialsIssued) {
     // Batches started before issue notes existed: their ingredients leave main stock now
@@ -564,10 +585,11 @@ async function finishBatch(tx: any, run: any, qty: number) {
     }
   }
   const unitCost = qty > 0 ? run.totalProductionCost / qty : 0;
-  await tx.product.update({ where: { id: run.recipe.productId }, data: { currentStock: { increment: qty }, costPrice: unitCost > 0 ? parseFloat(unitCost.toFixed(4)) : undefined } });
+  await tx.product.update({ where: { id: run.recipe.productId }, data: { [staysInProduction(run.recipe.product) ? 'productionStock' : 'currentStock']: { increment: qty }, costPrice: unitCost > 0 ? parseFloat(unitCost.toFixed(4)) : undefined } });
   if (qty > 0) await move(tx, run.recipe.productId, 'MANUFACTURING_OUTPUT', qty, run.batchNumber, `Made ${qty} in batch ${run.batchNumber}`);
   return tx.productionRun.update({ where: { id: run.id }, data: { status: 'COMPLETED', actualQuantity: qty, unitCost, completedAt: new Date() }, include: RUN_INCLUDE });
 }
+const staysInProduction = (p: any) => !!(p.isFilling || p.isRawMaterial);
 const RUN_INCLUDE = { recipe: { include: { product: true } }, items: { include: { product: true } } };
 
 const ACTIONS: Record<string, string[]> = {
@@ -576,7 +598,8 @@ const ACTIONS: Record<string, string[]> = {
   STOCK_SHORT: ['SALE', 'BACK', 'WRONG_COUNT', 'LOST'],
   STOCK_EXTRA: ['WRONG_COUNT', 'FROM_MAIN', 'FOUND'],
   CASH_SHORT: ['PAID', 'NOTE'],
-  CASH_EXTRA: ['NOTE']
+  CASH_EXTRA: ['NOTE'],
+  PRODUCTION: ['ACCEPT', 'RECOUNT']
 };
 
 async function resolveProblem(user: SessionUser, id: string, body: any) {
@@ -619,6 +642,19 @@ async function resolveProblem(user: SessionUser, id: string, body: any) {
       const run = await tx.productionRun.findUniqueOrThrow({ where: { id: p.runId }, include: RUN_INCLUDE });
       if (action === 'APPROVE') await finishBatch(tx, run, run.reportedQuantity || 0);
       else await tx.productionRun.update({ where: { id: run.id }, data: { status: 'IN_PROGRESS', reportedQuantity: null } });
+    } else if (p.kind === 'PRODUCTION') {
+      const count = await tx.stockIssue.findUniqueOrThrow({ where: { id: p.issueId }, include: { items: true } });
+      await tx.stockIssue.update({ where: { id: count.id }, data: { status: action === 'ACCEPT' ? 'RECEIVED' : 'CANCELLED' } });
+      if (action === 'ACCEPT') {
+        for (const i of count.items) {
+          const { qty: d } = itemDiff(i);
+          if (Math.abs(d) < EPS) continue;
+          const done = await tx.product.updateMany({ where: { id: i.productId, productionStock: { gte: -d - EPS } }, data: { productionStock: { increment: d } } });
+          if (!done.count) throw new Error(`"${i.productName}" was used after this count, so the difference no longer fits. Choose "Count again".`);
+          await move(tx, i.productId, 'PRODUCTION_COUNT', d, count.issueNumber, d < 0 ? 'Missing in production' : 'Extra found in production');
+          lossCost -= d * i.unitCost;
+        }
+      }
     } else if (p.kind === 'STOCK' && action !== 'WRONG_COUNT') {
       const product = await tx.product.findUniqueOrThrow({ where: { id: p.productId } });
       if (action === 'SALE') {
@@ -762,7 +798,8 @@ export function registerControls(app: Express, deps: Deps) {
       ]);
       return { shift, problems, actions, deliveries };
     }
-    if (u.role === 'STORE') return { shift, deliveries: await prisma.stockIssue.count({ where: { status: 'WAITING', kind: { in: ['PRODUCTION', 'SECTION'] } } }) };
+    if (u.role === 'STORE') return { shift, deliveries: await prisma.stockIssue.count({ where: { status: 'WAITING', kind: { in: ['SECTION', 'RETURN'] } } }) };
+    if (u.role === 'PRODUCTION') return { shift, deliveries: await prisma.stockIssue.count({ where: { status: 'WAITING', OR: [{ kind: 'PRODUCTION' }, { kind: 'SECTION', section: PRODUCTION }] } }) };
     if (!u.lorryId) return { shift, noOutlet: true, deliveries: 0 };
     const close = await lastClose(prisma, u.lorryId);
     const since = await shiftsSinceClose(prisma, u.lorryId, close);
@@ -778,6 +815,8 @@ export function registerControls(app: Express, deps: Deps) {
     const u = sessionUser(req);
     const status = text(req.query.status, 20);
     const where: any = status === 'OPEN' ? { status: { in: ['WAITING', 'BLOCKED'] } } : status === 'DONE' ? { status: { in: ['RECEIVED', 'CANCELLED'] } } : {};
+    where.kind = { not: 'COUNT' };
+    if (u.role === 'PRODUCTION') where.OR = [{ kind: { in: ['PRODUCTION', 'RETURN'] } }, { kind: 'SECTION', section: PRODUCTION }];
     if (u.role === 'REP') Object.assign(where, { lorryId: u.lorryId || 'none', kind: { in: ['OUTLET', 'TRANSFER'] } });
     return prisma.stockIssue.findMany({ where, include: { items: { orderBy: { productName: 'asc' } } }, orderBy: { issuedAt: 'desc' }, take: 200 });
   }));
@@ -801,6 +840,91 @@ export function registerControls(app: Express, deps: Deps) {
     }, TX);
   }, 201));
 
+  // ---- Production stock: ingredients sent to the production area ----
+  app.get('/api/controls/production', run(async req => {
+    const u = sessionUser(req), producer = u.role === 'PRODUCTION';
+    const [products, waiting, blocked, last, counting] = await Promise.all([
+      prisma.product.findMany({
+        where: producer ? { productionStock: { gt: 0 } } : { OR: [{ productionStock: { gt: 0 } }, { isRawMaterial: true, isConsumable: false }, { isFilling: true }, { recipeItems: { some: {} } }] },
+        orderBy: { name: 'asc' }
+      }),
+      prisma.stockIssue.count({ where: { kind: 'PRODUCTION', status: 'WAITING' } }),
+      prisma.stockIssue.count({ where: { kind: 'PRODUCTION', status: 'BLOCKED' } }),
+      prisma.stockIssue.findFirst({ where: { kind: 'COUNT', status: { not: 'CANCELLED' } }, orderBy: { issuedAt: 'desc' } }),
+      prisma.stockIssue.count({ where: { kind: 'COUNT', status: 'BLOCKED' } })
+    ]);
+    return {
+      // Production never learns what is in main stock
+      items: products.map((p: any) => ({
+        id: p.id, name: p.name, unit: p.unit, inProduction: D.roundQty(p.productionStock),
+        ...(producer ? {} : { inMain: D.roundQty(p.currentStock) }), ...(isManagement(u) ? { value: D.roundMoney(p.productionStock * p.costPrice) } : {})
+      })),
+      waiting, blocked, countOnHold: counting > 0, lastCount: last ? { at: last.issuedAt, by: last.issuedByName } : null
+    };
+  }));
+  app.post('/api/controls/production/send', run(async req => {
+    const u = sessionUser(req);
+    return prisma.$transaction(async (tx: any) => {
+      const stuck = await tx.stockIssue.findFirst({ where: { kind: 'PRODUCTION', runId: null, status: 'BLOCKED' } });
+      if (stuck) throw new Error(`Stopped: delivery ${stuck.issueNumber} to production did not match and is waiting for a manager. Clear it in "Needs Attention" first.`);
+      const rows = (await mergeRows(tx, req.body?.items)).map(r => ({ ...r, free: 0 })).filter(r => r.qty > 0);
+      if (!rows.length) throw new Error('Enter a quantity for at least one item.');
+      const issue = await createIssue(tx, u, { kind: 'PRODUCTION', destName: PRODUCTION, section: PRODUCTION, notes: text(req.body?.notes) || null }, rows);
+      for (const r of rows) {
+        await takeFromMain(tx, r.product.id, r.qty, 0);
+        await move(tx, r.product.id, 'PRODUCTION_ISSUE', -r.qty, issue.issueNumber, 'Sent to production');
+      }
+      await D.roundQtyNoise(tx);
+      return issue;
+    }, TX);
+  }, 201));
+  app.post('/api/controls/production/back', run(async req => {
+    const u = sessionUser(req);
+    return prisma.$transaction(async (tx: any) => {
+      const rows = (await mergeRows(tx, req.body?.items)).map(r => ({ ...r, free: 0 })).filter(r => r.qty > 0);
+      if (!rows.length) throw new Error('Enter a quantity for at least one item.');
+      const issue = await createIssue(tx, u, { kind: 'RETURN', sourceName: PRODUCTION, destName: 'Main Stock', notes: text(req.body?.notes) || null }, rows);
+      for (const r of rows) await takeFromProduction(tx, r.product.id, r.qty);
+      await D.roundQtyNoise(tx);
+      return issue;
+    }, TX);
+  }, 201));
+  // Production counts what is left. A difference changes nothing until a manager accepts it.
+  app.post('/api/controls/production/count', run(async req => {
+    const u = sessionUser(req), note = text(req.body?.note);
+    const counts = new Map<string, any>((req.body?.counts || []).map((c: any) => [c.productId, c.quantity]));
+    return prisma.$transaction(async (tx: any) => {
+      const products = await tx.product.findMany({ where: { OR: [{ productionStock: { gt: EPS } }, { id: { in: [...counts.keys()] } }] }, orderBy: { name: 'asc' } });
+      if (!products.length) throw new Error('There is nothing in production to count.');
+      let wrong = 0, value = 0;
+      const items = products.map((p: any) => {
+        const raw = counts.get(p.id), n = Number(raw);
+        if (raw === undefined || raw === null || raw === '' || !Number.isFinite(n) || n < 0) throw new Error(`Please count "${p.name}".`);
+        const issuedQty = D.roundQty(p.productionStock), receivedQty = D.roundQty(n);
+        if (Math.abs(receivedQty - issuedQty) > EPS) { wrong++; value += (receivedQty - issuedQty) * (p.costPrice || 0); }
+        return { productId: p.id, productName: p.name, unit: p.unit, issuedQty, receivedQty, receivedFreeQty: 0, unitCost: p.costPrice || 0 };
+      });
+      if (wrong && note.length < 3) throw new Error('The count does not match. Please write what happened.');
+      // A newer count replaces one that is still waiting for a decision
+      const old = await tx.stockIssue.findMany({ where: { kind: 'COUNT', status: 'BLOCKED' }, select: { id: true } });
+      if (old.length) {
+        const ids = old.map((o: any) => o.id);
+        await tx.stockIssue.updateMany({ where: { id: { in: ids } }, data: { status: 'CANCELLED' } });
+        await tx.problem.updateMany({ where: { issueId: { in: ids }, status: 'OPEN' }, data: { status: 'CLOSED', resolution: 'RECOUNT', managerNote: 'Production was counted again', resolvedAt: new Date(), resolvedByName: who(u).name } });
+      }
+      const count = await tx.stockIssue.create({
+        data: {
+          issueNumber: await nextNumber(tx, 'stockIssue', 'issueNumber', 'CNT'), kind: 'COUNT', status: wrong ? 'BLOCKED' : 'RECEIVED', sourceName: PRODUCTION, destName: PRODUCTION, section: PRODUCTION,
+          issuedById: u.id, issuedByName: who(u).name, receivedById: u.id, receivedByName: who(u).name, receivedAt: new Date(), receivedNote: note || null, items: { create: items }
+        }
+      });
+      if (wrong) {
+        await openProblem(tx, { kind: 'PRODUCTION', title: 'Production count does not match', place: PRODUCTION, issueId: count.id, quantity: 0, amount: D.roundMoney(value), userId: u.id, userName: who(u).name, staffReason: note });
+      }
+      return { matched: !wrong, wrong };
+    }, TX);
+  }));
+
   // Main stock to an outlet
   app.post('/api/lorries/:id/load', run(async req => {
     const u = sessionUser(req);
@@ -821,7 +945,7 @@ export function registerControls(app: Express, deps: Deps) {
     }, TX);
   }, 201));
 
-  // ---- Batches: ingredients are issued first, then counted, then the batch is finished ----
+  // ---- Batches: made only from Production Stock, which was counted when it arrived ----
   app.post('/api/manufacturing/production-runs', run(async req => {
     const u = sessionUser(req), b = req.body || {};
     const target = Math.floor(Number(b.targetQuantity));
@@ -841,20 +965,18 @@ export function registerControls(app: Express, deps: Deps) {
       const batchNumber = await nextNumber(tx, 'productionRun', 'batchNumber', 'BATCH');
       const created = await tx.productionRun.create({
         data: {
-          batchNumber, recipeId: recipe.id, targetQuantity: target, actualQuantity: 0, status: rows.length ? 'WAITING_MATERIALS' : 'IN_PROGRESS', materialsIssued: true,
+          batchNumber, recipeId: recipe.id, targetQuantity: target, actualQuantity: 0, status: 'IN_PROGRESS', materialsIssued: true,
           totalRawMaterialCost: material, overheadCost: overhead, totalProductionCost: material + overhead, unitCost: (material + overhead) / target,
           producedBy: text(b.producedBy, 100) || who(u).name, notes: text(b.notes) || null,
           items: { create: rows.map(r => ({ productId: r.product.id, plannedQuantity: r.qty, actualQuantity: r.qty, unitCost: r.product.costPrice || 0, lineCost: r.qty * (r.product.costPrice || 0) })) }
         },
         include: RUN_INCLUDE
       });
-      if (rows.length) {
-        const issue = await createIssue(tx, u, { kind: 'PRODUCTION', destName: `Production: ${recipe.product.name}`, section: 'Production', runId: created.id, notes: batchNumber }, rows);
-        for (const r of rows) {
-          await takeFromMain(tx, r.product.id, r.qty, 0);
-          await move(tx, r.product.id, 'MANUFACTURING_CONSUMPTION', -r.qty, batchNumber, `Issued to production on ${issue.issueNumber} for ${recipe.product.name}`);
-        }
+      for (const r of rows) {
+        await takeFromProduction(tx, r.product.id, r.qty);
+        await move(tx, r.product.id, 'MANUFACTURING_CONSUMPTION', -r.qty, batchNumber, `Used from Production Stock for ${recipe.product.name}`);
       }
+      await D.roundQtyNoise(tx);
       return created;
     }, TX);
   }, 201));
@@ -885,8 +1007,19 @@ export function registerControls(app: Express, deps: Deps) {
     const r = await prisma.productionRun.findUniqueOrThrow({ where: { id: req.params.id } });
     const issue = await prisma.stockIssue.findFirst({ where: { runId: r.id, status: 'WAITING' } });
     if (issue) await cancelIssue(sessionUser(req), issue.id);
-    else if (r.status === 'IN_PROGRESS' && !r.materialsIssued) await prisma.productionRun.update({ where: { id: r.id }, data: { status: 'CANCELLED' } });
-    else throw new Error('The ingredients are already in production, so this batch has to be finished. Enter the quantity really made (0 if nothing).');
+    else if (r.status === 'IN_PROGRESS' && r.materialsIssued) {
+      // Started by mistake: the ingredients are still in production
+      await prisma.$transaction(async (tx: any) => {
+        const claimed = await tx.productionRun.updateMany({ where: { id: r.id, status: 'IN_PROGRESS' }, data: { status: 'CANCELLED' } });
+        if (!claimed.count) throw new Error('This batch was already finished or cancelled.');
+        for (const i of await tx.productionRunItem.findMany({ where: { productionRunId: r.id } })) {
+          await tx.product.update({ where: { id: i.productId }, data: { productionStock: { increment: i.actualQuantity } } });
+          await move(tx, i.productId, 'MANUFACTURING_CONSUMPTION', i.actualQuantity, r.batchNumber, 'Batch cancelled, ingredients back in Production Stock');
+        }
+        await D.roundQtyNoise(tx);
+      }, TX);
+    } else if (r.status === 'IN_PROGRESS' && !r.materialsIssued) await prisma.productionRun.update({ where: { id: r.id }, data: { status: 'CANCELLED' } });
+    else throw new Error('This batch cannot be cancelled now. If it is waiting for a manager, decide it in "Needs Attention".');
     return prisma.productionRun.findUnique({ where: { id: r.id }, include: RUN_INCLUDE });
   }));
 

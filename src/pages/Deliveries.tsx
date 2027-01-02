@@ -2,13 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2, PackagePlus, Printer } from 'lucide-react';
 import { ControlService, ProductService } from '../services/api';
 import { Product, User } from '../types';
-import { StockIssue } from '../types/controls';
+import { ControlMe, StockIssue } from '../types/controls';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
+import { ShiftButton } from '../components/controls/ShiftButton';
 import { ReceiveModal, issueFrom, printIssue } from '../components/controls/ReceiveModal';
 import { QtyInput } from '../components/QtyInput';
-import { Dialog, Empty, ErrorBox, PageHead, Pill, Tabs, errorText, field, plain, primary, qtyText, when } from '../components/controls/ui';
+import { Dialog, Empty, ErrorBox, PageHead, Pill, Tabs, amountText, errorText, field, plain, primary, qtyText, when } from '../components/controls/ui';
 
-const KIND = { OUTLET: 'To outlet', TRANSFER: 'Between outlets', PRODUCTION: 'Ingredients', SECTION: 'Supplies' };
+const KIND = { OUTLET: 'To outlet', TRANSFER: 'Between outlets', PRODUCTION: 'Ingredients', RETURN: 'Unused ingredients', SECTION: 'Supplies', COUNT: 'Count' };
 const STATUS = { WAITING: ['amber', 'Waiting to be counted'], BLOCKED: ['red', 'On hold: waiting for manager'], RECEIVED: ['green', 'Received'], CANCELLED: ['grey', 'Cancelled'] } as const;
 
 /** Every handover of goods: who sent it, who has to count it, and what was counted. */
@@ -21,13 +22,17 @@ export const Deliveries: React.FC<{ isActive?: boolean; user: User; onOpenProble
   const [error, setError] = useState<string | null>(null);
   const boss = user.role === 'ADMIN' || user.role === 'MANAGER';
 
+  const [me, setMe] = useState<ControlMe | null>(null);
   const load = async () => {
-    try { setList(await ControlService.issues(tab)); } catch (e) { setError(errorText(e)); }
+    try { setList(await ControlService.issues(tab)); if (user.role === 'STORE') setMe(await ControlService.me()); } catch (e) { setError(errorText(e)); }
   };
   useEffect(() => { setList(null); load(); }, [tab]);
   useLiveRefresh(load, { isActive });
 
-  const mayCount = (i: StockIssue) => boss || i.kind === 'PRODUCTION' || i.kind === 'SECTION';
+  const mayCount = (i: StockIssue) => boss || (user.role === 'PRODUCTION' ? i.kind === 'PRODUCTION' || i.kind === 'SECTION' : i.kind === 'SECTION' || i.kind === 'RETURN');
+  const act = async (fn: () => Promise<any>, done: string) => {
+    try { setError(null); await fn(); setMessage(done); load(); } catch (e) { setError(errorText(e)); }
+  };
   const cancel = async (i: StockIssue) => {
     if (!window.confirm(`Cancel ${i.issueNumber}? The goods go back to ${issueFrom(i).toLowerCase()}.`)) return;
     try { await ControlService.cancelIssue(i.id); setMessage(`${i.issueNumber} cancelled. The goods are back in ${issueFrom(i).toLowerCase()}.`); setError(null); load(); } catch (e) { setError(errorText(e)); }
@@ -36,7 +41,8 @@ export const Deliveries: React.FC<{ isActive?: boolean; user: User; onOpenProble
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-5 max-w-5xl">
       <PageHead title="Deliveries" text="Goods are added to stock only after the person receiving them has counted them.">
-        <button type="button" onClick={() => { setSupplies(true); setMessage(null); }} className={primary}><PackagePlus className="w-5 h-5" /> Give supplies to a section</button>
+        {me && <ShiftButton shift={me.shift} act={act} />}
+        {user.role !== 'PRODUCTION' && <button type="button" onClick={() => { setSupplies(true); setMessage(null); }} className={primary}><PackagePlus className="w-5 h-5" /> Give supplies to a section</button>}
       </PageHead>
       <Tabs value={tab} onChange={setTab} items={[{ id: 'OPEN', label: 'Waiting' }, { id: 'DONE', label: 'Finished' }]} />
       {message && <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex gap-2.5 text-sm font-medium text-emerald-900"><CheckCircle2 className="w-5 h-5 shrink-0" />{message}</div>}
@@ -54,7 +60,7 @@ export const Deliveries: React.FC<{ isActive?: boolean; user: User; onOpenProble
               {i.items.map(x => {
                 const sent = x.issuedQty + x.issuedFreeQty, got = x.receivedQty == null ? null : x.receivedQty + (x.receivedFreeQty || 0);
                 const off = got !== null && Math.abs(got - sent) > 0.0005;
-                return <span key={x.id} className={`inline-block mr-4 ${off ? 'font-bold text-rose-700' : ''}`}>{x.productName}: {qtyText(sent)} {x.unit}{off ? ` (counted ${qtyText(got!)})` : ''}</span>;
+                return <span key={x.id} className={`inline-block mr-4 ${off ? 'font-bold text-rose-700' : ''}`}>{x.productName}: {amountText(sent, x.unit)}{off ? ` (counted ${amountText(got!, x.unit)})` : ''}</span>;
               })}
             </p>
             {i.receivedNote && <p className="text-sm text-slate-600">Note: {i.receivedNote}</p>}
@@ -64,7 +70,7 @@ export const Deliveries: React.FC<{ isActive?: boolean; user: User; onOpenProble
               <button type="button" onClick={() => printIssue(i)} className={plain}><Printer className="w-4 h-4" /> Print</button>
               {i.status === 'WAITING' && (boss || i.issuedById === user.id) && <button type="button" onClick={() => cancel(i)} className={`${plain} text-rose-700`}>Cancel</button>}
             </div>
-            {i.status === 'WAITING' && !mayCount(i) && <p className="text-sm text-slate-500">The cashier at {i.destName} counts this one.</p>}
+            {i.status === 'WAITING' && !mayCount(i) && <p className="text-sm text-slate-500">{i.kind === 'PRODUCTION' ? 'Production counts this one.' : i.kind === 'RETURN' ? 'This is counted at Main Stock.' : `The cashier at ${i.destName} counts this one.`}</p>}
           </li>
         ))}
       </ul>

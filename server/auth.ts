@@ -6,11 +6,12 @@ import * as crypto from 'crypto';
  *
  * ADMIN   = owner: everything
  * MANAGER = everything except logins, company settings, backups and wiping data
- * STORE   = store / production staff: main stock (view), batches, sending and receiving stock
+ * STORE   = store keeper: main stock (view), sending stock to outlets and ingredients to production
+ * PRODUCTION = producer: production stock and batches only; main stock, costs and prices stay hidden
  * REP     = outlet cashier: selling, collections, expenses, deliveries and day end of their own outlet
  */
-export type Role = 'ADMIN' | 'MANAGER' | 'STORE' | 'REP';
-export const ROLES: Role[] = ['ADMIN', 'MANAGER', 'STORE', 'REP'];
+export type Role = 'ADMIN' | 'MANAGER' | 'STORE' | 'PRODUCTION' | 'REP';
+export const ROLES: Role[] = ['ADMIN', 'MANAGER', 'STORE', 'PRODUCTION', 'REP'];
 export const cleanRole = (r: any): Role => (ROLES.includes(r) ? r : 'REP');
 
 export interface SessionUser { id: string; fullName: string; username: string; role: Role; lorryId: string | null }
@@ -38,7 +39,7 @@ export async function protectPasswords(prisma: any) {
 }
 
 // ---- Login tokens: signed by the server, tied to the current password ----
-const TOKEN_DAYS: Record<Role, number> = { ADMIN: 7, MANAGER: 7, STORE: 30, REP: 60 };
+const TOKEN_DAYS: Record<Role, number> = { ADMIN: 7, MANAGER: 7, STORE: 30, PRODUCTION: 30, REP: 60 };
 let secret: string | null = null;
 async function getSecret(prisma: any): Promise<string> {
   if (secret) return secret;
@@ -98,15 +99,25 @@ const CASHIER_RULES: Rule[] = [
   ['POST', /^\/controls\/issues\/[^/]+\/receive$/]
 ];
 const STORE_RULES: Rule[] = [
-  ['GET', /^\/(products|lorries|routes|settings|manufacturing)(\/|$)/],
+  ['GET', /^\/(products|lorries|routes|settings)(\/|$)/],
   ['POST', /^\/lorries\/[^/]+\/load$/],
   ['POST', /^\/lorries\/transfers$/],
-  ['POST', /^\/manufacturing\/production-runs$/],
-  ['POST', /^\/manufacturing\/production-runs\/[^/]+\/complete$/],
-  ['GET', /^\/controls\/(me|issues|rules)$/],
-  ['POST', /^\/controls\/(shifts\/start|shifts\/end|issues)$/],
+  ['GET', /^\/controls\/(me|issues|rules|production)$/],
+  ['POST', /^\/controls\/(shifts\/start|shifts\/end|issues|production\/send)$/],
   ['POST', /^\/controls\/issues\/[^/]+\/(receive|cancel)$/]
 ];
+const PRODUCER_RULES: Rule[] = [
+  ['GET', /^\/settings$/],
+  ['GET', /^\/manufacturing\/(recipes|production-runs)$/],
+  ['POST', /^\/manufacturing\/production-runs$/],
+  ['POST', /^\/manufacturing\/production-runs\/[^/]+\/complete$/],
+  ['GET', /^\/controls\/(me|issues|production)$/],
+  ['POST', /^\/controls\/(shifts\/start|shifts\/end|production\/back|production\/count)$/],
+  ['POST', /^\/controls\/issues\/[^/]+\/(receive|cancel)$/]
+];
+// What the production area never sees: main stock, outlet stock, costs and prices
+const HIDDEN_FROM_PRODUCER = new Set(['password', 'currentStock', 'freeStock', 'damageStock', 'minStockAlert', 'lorryStocks', 'costPrice', 'unitPrice', 'unitCost', 'lineCost',
+  'overheadCost', 'estimatedOverheadCost', 'totalRawMaterialCost', 'totalProductionCost']);
 const OWNER_ONLY: Rule[] = [
   ['POST', /^\/users/], ['PUT', /^\/users/], ['DELETE', /^\/users/],
   ['PUT', /^\/settings/], ['PUT', /^\/controls\/rules/],
@@ -133,6 +144,13 @@ export function registerAuth(app: Express, prisma: any) {
       if (user.role === 'ADMIN') return next();
       if (user.role === 'MANAGER') return hit(OWNER_ONLY, req.method, path) ? no('Only the owner can do this.') : next();
       if (user.role === 'STORE') return hit(STORE_RULES, req.method, path) ? next() : no();
+      if (user.role === 'PRODUCTION') {
+        if (!hit(PRODUCER_RULES, req.method, path)) return no();
+        const plain = res.json.bind(res);
+        res.json = ((data: any) => plain(JSON.parse(JSON.stringify(data ?? null, (k, v) => (HIDDEN_FROM_PRODUCER.has(k) ? undefined : v))))) as any;
+        return next();
+      }
+      if (user.role !== 'REP') return no();
 
       // Cashier: own outlet only
       const own = user.lorryId;

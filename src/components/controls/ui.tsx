@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertCircle, X } from 'lucide-react';
-import { allowsDecimalQty } from '../../utils/weightUnits';
+import { allowsDecimalQty, isGramUnit, isWeightUnit } from '../../utils/weightUnits';
 
 /** Shared pieces of the control screens, so every screen looks and works the same. */
 export const field = 'w-full h-12 bg-white border border-slate-300 rounded-xl px-3.5 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500';
@@ -16,6 +16,13 @@ export const when = (v?: string | null) =>
 export const clock = (v?: string | null) => (v ? new Date(v).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true }) : '');
 export const hoursText = (minutes: number) => `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 export const qtyText = (n: number) => String(Math.round(n * 1000) / 1000);
+
+/** Short weights that are easy to read: 6000 g is "6 Kg", 0.5 Kg is "500 g". */
+export const amountText = (n: number, unit?: string) => {
+  if (!isWeightUnit(unit)) return `${qtyText(n)} ${unit || ''}`.trim();
+  const grams = isGramUnit(unit) ? n : n * 1000;
+  return Math.abs(grams) >= 1000 ? `${qtyText(grams / 1000)} Kg` : `${qtyText(grams)} g`;
+};
 
 export const ErrorBox: React.FC<{ text?: string | null }> = ({ text }) =>
   text ? (
@@ -92,6 +99,33 @@ export const CountInput: React.FC<{ value: string; onChange: (v: string) => void
     className="w-28 h-12 text-center bg-white border border-slate-300 rounded-xl text-lg font-bold text-slate-900 placeholder:text-sm placeholder:font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
   />
 );
+
+/**
+ * Count box for ingredients. Weights can be typed in Kg or g, whatever the item is stored in,
+ * so nobody sends 5 g of sugar when they mean 5 Kg. The value is always in the item's own unit.
+ */
+export const AmountInput: React.FC<{ value: string; onChange: (v: string) => void; unit: string; label: string; placeholder?: string; disabled?: boolean }> = ({ value, onChange, unit, label, placeholder = 'Count', disabled }) => {
+  const weight = isWeightUnit(unit);
+  const [inKg, setInKg] = useState(true);
+  const factor = !weight ? 1 : isGramUnit(unit) ? (inKg ? 1000 : 1) : inKg ? 1 : 0.001;
+  const toBase = (t: string) => (t === '' || t === '.' ? '' : String(Math.round(Number(t) * factor * 1000) / 1000));
+  const [text, setText] = useState(value === '' ? '' : qtyText(Number(value) / factor));
+  useEffect(() => { if (toBase(text) !== value) setText(value === '' ? '' : qtyText(Number(value) / factor)); }, [value]);
+  return (
+    <span className="flex items-center gap-2 shrink-0">
+      <input type="text" inputMode="decimal" autoComplete="off" aria-label={label} value={text} placeholder={placeholder} disabled={disabled}
+        onChange={e => { const t = e.target.value.replace(',', '.').trim(); if (/^\d*\.?\d{0,3}$/.test(t)) { setText(t); onChange(toBase(t)); } }}
+        className="w-24 h-12 text-center bg-white border border-slate-300 rounded-xl text-lg font-bold text-slate-900 placeholder:text-sm placeholder:font-medium placeholder:text-slate-400 disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+      {weight ? (
+        <select aria-label={`${label}: Kg or g`} value={inKg ? 'kg' : 'g'} disabled={disabled}
+          onChange={e => { const kg = e.target.value === 'kg'; setInKg(kg); const f = isGramUnit(unit) ? (kg ? 1000 : 1) : kg ? 1 : 0.001; onChange(text === '' || text === '.' ? '' : String(Math.round(Number(text) * f * 1000) / 1000)); }}
+          className="h-12 w-[62px] px-1.5 bg-white border border-slate-300 rounded-xl text-sm font-bold text-slate-700 cursor-pointer">
+          <option value="kg">Kg</option><option value="g">g</option>
+        </select>
+      ) : <span className="w-[62px] text-sm font-semibold text-slate-600 break-words">{unit}</span>}
+    </span>
+  );
+};
 
 export const MoneyInput: React.FC<{ value: string; onChange: (v: string) => void; label: string; placeholder?: string }> = ({ value, onChange, label, placeholder = '0.00' }) => (
   <input type="text" inputMode="decimal" autoComplete="off" aria-label={label} value={value} placeholder={placeholder}

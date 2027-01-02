@@ -20,6 +20,7 @@ model Product {
   costPrice     Float // Purchase cost price
   currentStock  Float    @default(0) // Warehouse main stock (decimals allowed, e.g. 10.25 Kg raw materials)
   freeStock     Float    @default(0) // Warehouse promotional free issue stock (Cost = 0)
+  productionStock Float  @default(0) // Ingredients sent to the production area; batches use only these
   damageStock   Int      @default(0) // Damaged / expired returned stock
   minStockAlert Int      @default(10)
   freeRatioBuy  Int      @default(0) // Buy X (e.g. 10)
@@ -658,7 +659,7 @@ model AppSetting {
 model StockIssue {
   id             String    @id @default(uuid())
   issueNumber    String    @unique // e.g. "ISS-20270102-001"
-  kind           String // OUTLET, TRANSFER (outlet to outlet), PRODUCTION, SECTION
+  kind           String // OUTLET, TRANSFER (outlet to outlet), PRODUCTION (to production), RETURN (production to main), SECTION, COUNT (production stock counted)
   status         String    @default("WAITING") // WAITING (to be counted), RECEIVED, BLOCKED (needs a manager), CANCELLED
   destName       String
   sourceName     String    @default("Main Stock")
@@ -773,7 +774,7 @@ model DayCloseItem {
 model Problem {
   id             String    @id @default(uuid())
   problemNumber  String    @unique // e.g. "PRB-20270102-001"
-  kind           String // DELIVERY, OUTPUT, STOCK, CASH
+  kind           String // DELIVERY, OUTPUT, STOCK, CASH, PRODUCTION
   status         String    @default("OPEN") // OPEN, CLOSED
   title          String
   place          String    @default("")

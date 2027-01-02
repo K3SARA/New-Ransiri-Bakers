@@ -3,9 +3,9 @@ import { Check } from 'lucide-react';
 import { ControlService } from '../../services/api';
 import { StockIssue } from '../../types/controls';
 import { printReport } from '../../utils/reportPrint';
-import { CountInput, Dialog, ErrorBox, ReasonPicker, errorText, plain, primary, qtyText, when } from './ui';
+import { AmountInput, CountInput, Dialog, ErrorBox, ReasonPicker, amountText, errorText, plain, primary, qtyText, when } from './ui';
 
-export const issueFrom = (i: StockIssue) => (i.kind === 'TRANSFER' ? i.sourceName : 'Main stock');
+export const issueFrom = (i: StockIssue) => (i.kind === 'TRANSFER' ? i.sourceName : i.kind === 'RETURN' ? 'Production' : 'Main stock');
 
 /** Delivery note to hand over with the goods: the receiver writes the count next to each line. */
 export const printIssue = (i: StockIssue) => printReport({
@@ -25,6 +25,7 @@ export const ReceiveModal: React.FC<{ issue: StockIssue; onClose: () => void; on
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const ingredients = issue.kind === 'PRODUCTION' || issue.kind === 'RETURN';
   const sent = (i: StockIssue['items'][0]) => Math.round((i.issuedQty + i.issuedFreeQty) * 1000) / 1000;
   const done = (id: string) => counts[id] !== undefined && counts[id] !== '' && counts[id] !== '.';
   const left = issue.items.filter(i => !done(i.id)).length;
@@ -64,11 +65,11 @@ export const ReceiveModal: React.FC<{ issue: StockIssue; onClose: () => void; on
             <li key={i.id} className="py-3 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-base font-bold text-slate-900">{i.productName}</p>
-                <p className="text-sm text-slate-500">Sent: {qtyText(sent(i))} {i.unit}{i.issuedFreeQty > 0 ? ` (${qtyText(i.issuedFreeQty)} free)` : ''}</p>
-                {off && <p className="text-sm font-bold text-rose-700">{qtyText(Math.abs(Number(counts[i.id]) - sent(i)))} {Number(counts[i.id]) < sent(i) ? 'missing' : 'too many'}</p>}
+                <p className="text-sm text-slate-500">Sent: {ingredients ? amountText(sent(i), i.unit) : `${qtyText(sent(i))} ${i.unit}`}{i.issuedFreeQty > 0 ? ` (${qtyText(i.issuedFreeQty)} free)` : ''}</p>
+                {off && <p className="text-sm font-bold text-rose-700">{ingredients ? amountText(Math.abs(Number(counts[i.id]) - sent(i)), i.unit) : qtyText(Math.abs(Number(counts[i.id]) - sent(i)))} {Number(counts[i.id]) < sent(i) ? 'missing' : 'too many'}</p>}
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <CountInput label={`Counted ${i.productName}`} unit={i.unit} decimal={!Number.isInteger(sent(i))} value={counts[i.id] ?? ''} onChange={v => setCounts(c => ({ ...c, [i.id]: v }))} />
+                {ingredients ? <AmountInput label={`Counted ${i.productName}`} unit={i.unit} value={counts[i.id] ?? ''} onChange={v => setCounts(c => ({ ...c, [i.id]: v }))} /> : <CountInput label={`Counted ${i.productName}`} unit={i.unit} decimal={!Number.isInteger(sent(i))} value={counts[i.id] ?? ''} onChange={v => setCounts(c => ({ ...c, [i.id]: v }))} />}
                 <button type="button" aria-label={`${i.productName} is correct`} title="I counted it and it is correct" onClick={() => setCounts(c => ({ ...c, [i.id]: String(sent(i)) }))}
                   className={`w-12 h-12 rounded-xl border flex items-center justify-center cursor-pointer ${done(i.id) && !off ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-300 text-slate-400 hover:text-emerald-700 hover:border-emerald-400'}`}>
                   <Check className="w-5 h-5" />

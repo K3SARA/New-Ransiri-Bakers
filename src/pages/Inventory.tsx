@@ -313,7 +313,7 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
                 }
 
                 return filteredProducts.map((p) => {
-                  const isLow = p.currentStock <= p.minStockAlert;
+                  const isLow = p.currentStock + (p.isFilling ? p.productionStock || 0 : 0) <= p.minStockAlert;
                   const regularInLorries = p.lorryStocks?.reduce((acc, s) => acc + s.quantity, 0) || 0;
                   const freeInLorries = p.lorryStocks?.reduce((acc, s) => acc + (s.freeQuantity || 0), 0) || 0;
                   const totalInLorries = regularInLorries + freeInLorries;
@@ -400,6 +400,11 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
                             >
                               +{freeUnits} Free Issue
                             </span>
+                            {(p.productionStock || 0) > 0 && (
+                              <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80">
+                                {Math.round((p.productionStock || 0) * 1000) / 1000} {p.unit} in production
+                              </span>
+                            )}
                             {((p.damageStock || 0) > 0) && (
                               <span
                                 className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200/80"

@@ -38,7 +38,7 @@ import {
   PaymentsReceivedReport
 } from '../types';
 import type {
-  ControlMe, ControlRules, StockIssue, Shift, ClosePrepare, CloseCheck, CloseResult, DailySummaryData, Problem, StaffAction, Role
+  ControlMe, ControlRules, StockIssue, Shift, ClosePrepare, CloseCheck, CloseResult, DailySummaryData, Problem, StaffAction, Role, ProductionStockData
 } from '../types/controls';
 
 // Dynamic API URL:
@@ -590,6 +590,10 @@ export const ControlService = {
   issues: (status: 'OPEN' | 'DONE') => api.get<StockIssue[]>('/controls/issues', { params: { status } }).then(r => r.data),
   issueToSection: (payload: { section: string; items: { productId: string; quantity: number }[]; notes?: string }) =>
     api.post<StockIssue>('/controls/issues', payload).then(r => r.data),
+  production: () => api.get<ProductionStockData>('/controls/production').then(r => r.data),
+  sendToProduction: (payload: { items: { productId: string; quantity: number }[]; notes?: string }) => api.post<StockIssue>('/controls/production/send', payload).then(r => r.data),
+  sendBackFromProduction: (payload: { items: { productId: string; quantity: number }[]; notes?: string }) => api.post<StockIssue>('/controls/production/back', payload).then(r => r.data),
+  countProduction: (payload: { counts: { productId: string; quantity: number }[]; note?: string }) => api.post<{ matched: boolean; wrong: number }>('/controls/production/count', payload).then(r => r.data),
   receive: (id: string, payload: { counts: { itemId: string; quantity: number }[]; note?: string }) =>
     api.post<{ status: string; matched: boolean }>(`/controls/issues/${id}/receive`, payload).then(r => r.data),
   cancelIssue: (id: string) => api.post(`/controls/issues/${id}/cancel`).then(r => r.data),

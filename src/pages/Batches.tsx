@@ -1,24 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ChefHat, Clock, Plus } from 'lucide-react';
+import { CheckCircle2, ChefHat, Plus } from 'lucide-react';
 import { ControlService, ManufacturingService } from '../services/api';
 import { ProductionRun, Recipe, User } from '../types';
 import { ControlMe, StockIssue } from '../types/controls';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
-import { formatIngredientQty } from '../utils/weightUnits';
 import { ReceiveModal } from '../components/controls/ReceiveModal';
-import { CountInput, Dialog, Empty, ErrorBox, PageHead, Pill, ReasonPicker, clock, errorText, field, plain, primary, when } from '../components/controls/ui';
+import { ShiftButton } from '../components/controls/ShiftButton';
+import { CountInput, Dialog, Empty, ErrorBox, PageHead, Pill, ReasonPicker, amountText, errorText, field, plain, primary, when } from '../components/controls/ui';
 
 const STATE: Record<string, { tone: 'amber' | 'green' | 'red' | 'grey' | 'blue'; label: string }> = {
-  WAITING_MATERIALS: { tone: 'amber', label: '1. Count the ingredients' },
+  WAITING_MATERIALS: { tone: 'amber', label: 'Count the ingredients' },
   MATERIALS_BLOCKED: { tone: 'red', label: 'On hold: waiting for manager' },
-  IN_PROGRESS: { tone: 'blue', label: '2. Baking' },
+  IN_PROGRESS: { tone: 'blue', label: 'Baking' },
   OUTPUT_BLOCKED: { tone: 'red', label: 'On hold: waiting for manager' },
   COMPLETED: { tone: 'green', label: 'Finished' },
   CANCELLED: { tone: 'grey', label: 'Cancelled' }
 };
 
-/** Production in three steps: start, count the ingredients, enter how many were made. */
-export const Batches: React.FC<{ isActive?: boolean; user: User }> = ({ isActive, user }) => {
+/** Production in two steps: start a batch from Production Stock, then enter how many were made. */
+export const Batches: React.FC<{ isActive?: boolean; user: User; onOpenDeliveries: () => void }> = ({ isActive, user, onOpenDeliveries }) => {
   const [runs, setRuns] = useState<ProductionRun[] | null>(null);
   const [issues, setIssues] = useState<StockIssue[]>([]);
   const [me, setMe] = useState<ControlMe | null>(null);
@@ -40,19 +40,20 @@ export const Batches: React.FC<{ isActive?: boolean; user: User }> = ({ isActive
     try { setError(null); await fn(); if (done) setMessage(done); load(); } catch (e) { setError(errorText(e)); }
   };
 
+  const boss = user.role === 'ADMIN' || user.role === 'MANAGER';
+  const arrived = issues.some(i => i.kind === 'PRODUCTION' && i.status === 'WAITING' && !i.runId);
   const open = (runs || []).filter(r => !['COMPLETED', 'CANCELLED', 'DRAFT'].includes(r.status));
   const finished = (runs || []).filter(r => r.status === 'COMPLETED').slice(0, 10);
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-5 max-w-5xl">
-      <PageHead title="Production" text="Start a batch, count the ingredients, then enter how many were made.">
-        {user.role === 'STORE' && me && (me.shift
-          ? <button type="button" onClick={() => window.confirm('End your shift now?') && act(ControlService.endShift, 'Your shift has ended. Goodbye!')} className={plain}><Clock className="w-4 h-4" /> End my shift (since {clock(me.shift.startedAt)})</button>
-          : <button type="button" onClick={() => act(() => ControlService.startShift({}), 'Your shift has started.')} className={plain}><Clock className="w-4 h-4" /> Start my shift</button>)}
+      <PageHead title="Production" text="Start a batch. When it is ready, enter how many were made.">
+        {user.role === 'PRODUCTION' && me && <ShiftButton shift={me.shift} act={act} />}
         <button type="button" onClick={() => { setStarting(true); setMessage(null); }} className={primary}><Plus className="w-5 h-5" /> Start a batch</button>
       </PageHead>
       {message && <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex gap-2.5 text-sm font-medium text-emerald-900"><CheckCircle2 className="w-5 h-5 shrink-0" />{message}</div>}
       <ErrorBox text={error} />
+      {arrived && <button type="button" onClick={onOpenDeliveries} className="w-full text-left p-4 bg-amber-50 border border-amber-200 rounded-2xl text-sm font-bold text-amber-900 cursor-pointer">Ingredients have arrived. Count them first, then you can use them</button>}
       {runs && !open.length && <Empty title="No batch is open" text="Press “Start a batch” to begin." />}
       <ul className="space-y-3">
         {open.map(r => {
@@ -61,7 +62,7 @@ export const Batches: React.FC<{ isActive?: boolean; user: User }> = ({ isActive
             <li key={r.id} className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1">
                 <Pill tone={STATE[r.status]?.tone || 'grey'}>{STATE[r.status]?.label || r.status}</Pill>
-                <p className="text-lg font-bold text-slate-900">{r.recipe?.product?.name}: {formatIngredientQty(r.targetQuantity, r.recipe?.product?.unit)}</p>
+                <p className="text-lg font-bold text-slate-900">{r.recipe?.product?.name}: {amountText(r.targetQuantity, r.recipe?.product?.unit)}</p>
                 <p className="text-sm text-slate-500">{r.batchNumber} · started {when(r.startDate)}{r.producedBy ? ` · ${r.producedBy}` : ''}</p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -69,6 +70,7 @@ export const Batches: React.FC<{ isActive?: boolean; user: User }> = ({ isActive
                   <button type="button" onClick={() => setCounting(issue)} className={primary}>Count ingredients</button>
                   <button type="button" onClick={() => window.confirm('Cancel this batch? The ingredients go back to main stock.') && act(() => ControlService.cancelIssue(issue.id), `${r.batchNumber} cancelled.`)} className={`${plain} text-rose-700`}>Cancel</button>
                 </>}
+                {r.status === 'IN_PROGRESS' && boss && <button type="button" onClick={() => window.confirm('Cancel this batch? The ingredients go back to Production Stock.') && act(() => ManufacturingService.cancelProductionRun(r.id), `${r.batchNumber} cancelled.`)} className={`${plain} text-rose-700`}>Cancel</button>}
                 {r.status === 'IN_PROGRESS' && <button type="button" onClick={() => setFinishing(r)} className={primary}>Finish batch</button>}
               </div>
             </li>
@@ -79,11 +81,11 @@ export const Batches: React.FC<{ isActive?: boolean; user: User }> = ({ isActive
         <section className="space-y-2">
           <h2 className="text-base font-bold text-slate-900">Finished lately</h2>
           <ul className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
-            {finished.map(r => <li key={r.id} className="px-4 py-3 flex items-center justify-between gap-3 text-sm"><span className="font-semibold text-slate-900">{r.recipe?.product?.name}</span><span className="text-slate-600 text-right">{formatIngredientQty(r.actualQuantity, r.recipe?.product?.unit)} · {when(r.completedAt)}</span></li>)}
+            {finished.map(r => <li key={r.id} className="px-4 py-3 flex items-center justify-between gap-3 text-sm"><span className="font-semibold text-slate-900">{r.recipe?.product?.name}</span><span className="text-slate-600 text-right">{amountText(r.actualQuantity, r.recipe?.product?.unit)} · {when(r.completedAt)}</span></li>)}
           </ul>
         </section>
       )}
-      {starting && <StartBatch onClose={() => setStarting(false)} onDone={r => { setStarting(false); setMessage(`${r.batchNumber} started. Next: count the ingredients.`); load(); }} />}
+      {starting && <StartBatch onClose={() => setStarting(false)} onDone={r => { setStarting(false); setMessage(`${r.batchNumber} started. Press “Finish batch” when it is ready.`); load(); }} />}
       {counting && <ReceiveModal issue={counting} onClose={() => setCounting(null)} onDone={m => { setCounting(null); setMessage(m); load(); }} />}
       {finishing && <FinishBatch run={finishing} onClose={() => setFinishing(null)} onDone={m => { setFinishing(null); setMessage(m); load(); }} />}
     </div>
@@ -101,7 +103,7 @@ const StartBatch: React.FC<{ onClose: () => void; onDone: (r: ProductionRun) => 
   const need = useMemo(() => {
     const m = new Map<string, { name: string; unit: string; need: number; have: number }>();
     for (const i of recipe?.items || []) {
-      const row = m.get(i.componentProductId) || { name: i.componentProduct?.name || '', unit: i.componentProduct?.unit || '', need: 0, have: i.componentProduct?.currentStock || 0 };
+      const row = m.get(i.componentProductId) || { name: i.componentProduct?.name || '', unit: i.componentProduct?.unit || '', need: 0, have: i.componentProduct?.productionStock || 0 };
       row.need += i.quantity * (Number(qty) || 0) / (recipe!.outputYield || 1);
       m.set(i.componentProductId, row);
     }
@@ -126,10 +128,10 @@ const StartBatch: React.FC<{ onClose: () => void; onDone: (r: ProductionRun) => 
       {recipe && Number(qty) > 0 && (
         <div><p className="text-sm font-bold text-slate-700 mb-1">Ingredients needed</p>
           <ul className="divide-y divide-slate-100 text-sm">
-            {need.map(n => <li key={n.name} className={`py-2 flex justify-between gap-3 ${short.includes(n) ? 'text-rose-700 font-bold' : 'text-slate-700'}`}><span>{n.name}</span><span className="text-right">{formatIngredientQty(n.need, n.unit)}{short.includes(n) ? ` (only ${formatIngredientQty(n.have, n.unit)} in stock)` : ''}</span></li>)}
+            {need.map(n => <li key={n.name} className={`py-2 flex justify-between gap-3 ${short.includes(n) ? 'text-rose-700 font-bold' : 'text-slate-700'}`}><span>{n.name}</span><span className="text-right">{amountText(n.need, n.unit)}{short.includes(n) ? ` (only ${amountText(n.have, n.unit)} here)` : ''}</span></li>)}
           </ul></div>
       )}
-      <ErrorBox text={short.length ? 'There are not enough ingredients. Make less, or buy more first.' : error} />
+      <ErrorBox text={short.length ? 'There are not enough ingredients in production. Make less, or ask the owner to send more.' : error} />
     </Dialog>
   );
 };
@@ -145,7 +147,7 @@ const FinishBatch: React.FC<{ run: ProductionRun; onClose: () => void; onDone: (
     try {
       setBusy(true); setError(null);
       const r = await ManufacturingService.completeProductionRun(run.id, { actualQuantity: Number(made), notes: note.trim() || undefined });
-      onDone(r.status === 'COMPLETED' ? `${run.batchNumber} finished. ${made} ${unit} added to main stock.` : `${run.batchNumber}: a manager has to approve the quantity. It is added to stock after that.`);
+      onDone(r.status === 'COMPLETED' ? `${run.batchNumber} finished. ${made} ${unit} ${run.recipe?.product?.isFilling ? 'are now in Production Stock' : 'added to Main Stock'}.` : `${run.batchNumber}: a manager has to approve the quantity. It is added to stock after that.`);
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   return (

@@ -5,17 +5,17 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { Employee, User } from '../types';
 import { ControlRules, Problem, StaffAction } from '../types/controls';
-import { Dialog, Empty, ErrorBox, MoneyInput, PageHead, Pill, Tabs, errorText, field, plain, primary, qtyText, when } from '../components/controls/ui';
+import { Dialog, Empty, ErrorBox, MoneyInput, PageHead, Pill, Tabs, amountText, errorText, field, plain, primary, qtyText, when } from '../components/controls/ui';
 
 interface Choice { id: string; label: string; text: string }
 const RESULT: Record<string, string> = {
   RECOUNT: 'Counted again', BACK: 'Put back in stock', LOST: 'Written off as lost', APPROVE: 'Approved', SALE: 'Recorded as a sale', WRONG_COUNT: 'Counted wrong',
-  FROM_MAIN: 'Came from main stock', FOUND: 'Added to the outlet', PAID: 'Money paid back', NOTE: 'Accepted with a note', EXPLAINED: 'Explained by a late bill'
+  FROM_MAIN: 'Came from main stock', FOUND: 'Added to the outlet', PAID: 'Money paid back', NOTE: 'Accepted with a note', EXPLAINED: 'Explained by a late bill', ACCEPT: 'Count accepted'
 };
 
 function choicesFor(p: Problem): Choice[] {
   if (p.kind === 'DELIVERY') {
-    const from = p.issue?.kind === 'TRANSFER' ? p.issue.sourceName : 'main stock';
+    const from = p.issue?.kind === 'TRANSFER' ? p.issue.sourceName : p.issue?.kind === 'RETURN' ? 'production' : 'main stock';
     const short = (p.issue?.items || []).some(i => (i.receivedQty || 0) + (i.receivedFreeQty || 0) < i.issuedQty + i.issuedFreeQty - 0.0005);
     return [
       ...(p.issue?.status === 'BLOCKED' ? [{ id: 'RECOUNT', label: 'Count again', text: 'The receiver counts the delivery once more.' }] : []),
@@ -24,8 +24,12 @@ function choicesFor(p: Problem): Choice[] {
     ];
   }
   if (p.kind === 'OUTPUT') return [
-    { id: 'APPROVE', label: `Accept ${p.run?.reportedQuantity ?? ''}`, text: 'This quantity is added to main stock.' },
+    { id: 'APPROVE', label: `Accept ${p.run?.reportedQuantity ?? ''}`, text: 'This quantity is added to stock.' },
     { id: 'RECOUNT', label: 'Count again', text: 'The batch opens again so the right number can be entered.' }
+  ];
+  if (p.kind === 'PRODUCTION') return [
+    { id: 'ACCEPT', label: 'The count is right', text: 'Production Stock changes to what was counted. Missing ingredients are recorded as a loss.' },
+    { id: 'RECOUNT', label: 'Count again', text: 'Stock does not change. Ask production to count once more.' }
   ];
   if (p.kind === 'STOCK' && p.quantity < 0) return [
     { id: 'SALE', label: 'It was sold', text: 'Makes a bill for that day and updates sales and cash.' },
@@ -124,6 +128,10 @@ const Headline: React.FC<{ p: Problem; money: (n: number) => string }> = ({ p, m
   if (p.kind === 'STOCK') return <>{p.productName}: {qtyText(Math.abs(p.quantity))} {p.unit} {p.quantity < 0 ? 'missing' : 'extra'} ({money(Math.abs(p.amount))})</>;
   if (p.kind === 'CASH') return <>Cash: {money(Math.abs(p.amount))} {p.amount < 0 ? 'missing' : 'too much'}</>;
   if (p.kind === 'OUTPUT') return <>{p.productName}: planned {p.run?.targetQuantity}, made {p.run?.reportedQuantity ?? qtyText((p.run?.targetQuantity || 0) + p.quantity)}</>;
+  if (p.kind === 'PRODUCTION') {
+    const n = (p.issue?.items || []).filter(i => Math.abs((i.receivedQty || 0) - i.issuedQty) > 0.0005).length;
+    return <>Production count: {n} ingredient{n === 1 ? '' : 's'} different ({money(Math.abs(p.amount))})</>;
+  }
   return <>Delivery {p.issue?.issueNumber} does not match</>;
 };
 
@@ -179,7 +187,7 @@ const DecideModal: React.FC<{ p: Problem; onClose: () => void; onDone: (m: strin
         <p className="text-base font-bold text-slate-900"><Headline p={p} money={formatMoney} /></p>
         {p.issue && <ul className="text-sm text-slate-700">{p.issue.items.map(i => {
           const sent = i.issuedQty + i.issuedFreeQty, got = (i.receivedQty || 0) + (i.receivedFreeQty || 0);
-          return <li key={i.id} className={Math.abs(sent - got) > 0.0005 ? 'font-bold text-rose-700' : ''}>{i.productName}: sent {qtyText(sent)}, counted {qtyText(got)} {i.unit}</li>;
+          return <li key={i.id} className={Math.abs(sent - got) > 0.0005 ? 'font-bold text-rose-700' : ''}>{i.productName}: {p.kind === 'PRODUCTION' ? 'should be' : 'sent'} {amountText(sent, i.unit)}, counted {amountText(got, i.unit)}</li>;
         })}</ul>}
         {p.kind === 'CASH' && p.close && <p className="text-sm text-slate-700">There should be {formatMoney(p.close.expectedCash)}. Counted {formatMoney(p.close.countedCash)}.</p>}
         <p className="text-sm text-slate-700">{p.userName} said: “{p.staffReason || 'no reason given'}”</p>

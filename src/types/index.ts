@@ -119,6 +119,7 @@ export interface Product {
   currentStock: number; // Main warehouse stock
   freeStock: number; // Warehouse promotional free issue stock (Cost = 0)
   damageStock?: number; // Damaged / expired returned stock
+  productionStock?: number; // Sent to the production area; batches use only this
   minStockAlert: number;
   freeRatioBuy?: number;
   freeRatioGet?: number;
@@ -413,7 +414,7 @@ export interface StockMovement {
   id: string;
   productId: string;
   product: Product;
-  type: 'INBOUND' | 'LORRY_LOAD' | 'LORRY_RETURN' | 'OUTBOUND' | 'ADJUSTMENT' | 'RETURN' | 'DAMAGE_RETURN' | 'LORRY_TRANSFER' | 'ISSUE_CORRECTION' | 'SECTION_ISSUE' | 'OUTLET_LOSS' | 'OUTLET_FOUND';
+  type: 'INBOUND' | 'LORRY_LOAD' | 'LORRY_RETURN' | 'OUTBOUND' | 'ADJUSTMENT' | 'RETURN' | 'DAMAGE_RETURN' | 'LORRY_TRANSFER' | 'ISSUE_CORRECTION' | 'SECTION_ISSUE' | 'OUTLET_LOSS' | 'OUTLET_FOUND' | 'PRODUCTION_ISSUE' | 'PRODUCTION_RETURN' | 'PRODUCTION_COUNT' | 'MANUFACTURING_CONSUMPTION' | 'MANUFACTURING_OUTPUT';
   quantity: number;
   isFreeIssue?: boolean;
   referenceId?: string | null;
@@ -785,7 +786,7 @@ export interface User {
   id: string;
   username: string;
   fullName: string;
-  role: 'ADMIN' | 'MANAGER' | 'STORE' | 'REP';
+  role: 'ADMIN' | 'MANAGER' | 'STORE' | 'PRODUCTION' | 'REP';
   phone?: string | null;
   lorryId?: string | null;
   lorry?: {

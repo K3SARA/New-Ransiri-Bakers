@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   CalendarDays,
   ChefHat,
+  Wheat,
   PackageCheck,
   KeyRound,
   Users,
@@ -69,12 +70,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { currency, setCurrency } = useCurrency();
 
-  const sections: SidebarSection[] = currentUser?.role === 'STORE' ? [
+  const sections: SidebarSection[] = currentUser?.role === 'PRODUCTION' ? [
     {
       title: 'My work',
       items: [
         { id: 'batches', label: 'Production', icon: ChefHat },
+        { id: 'production-stock', label: 'Production Stock', icon: Wheat },
+        { id: 'deliveries', label: 'Deliveries', icon: PackageCheck, count: counts?.deliveries }
+      ]
+    }
+  ] : currentUser?.role === 'STORE' ? [
+    {
+      title: 'My work',
+      items: [
         { id: 'deliveries', label: 'Deliveries', icon: PackageCheck, count: counts?.deliveries },
+        { id: 'production-stock', label: 'Production Stock', icon: Wheat },
         { id: 'lorry-loading', label: 'Send Stock to Outlets', icon: Store },
         { id: 'inventory', label: 'Main Stock', icon: Boxes }
       ]
@@ -93,6 +103,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         { id: 'inventory', label: 'Main Stock', icon: Boxes },
         { id: 'suppliers', label: 'Suppliers', icon: Building2 },
+        { id: 'production-stock', label: 'Production Stock', icon: Wheat },
         { id: 'batches', label: 'Production', icon: ChefHat },
         { id: 'manufacturing', label: 'Recipes & Costs', icon: Factory },
         { id: 'lorry-loading', label: 'Send Stock to Outlets', icon: Store },
@@ -219,7 +230,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Footer System Status & Currency Selector */}
       <div className="p-4 border-t border-slate-100 space-y-2.5 bg-white shrink-0">
         {/* Currency Switcher */}
-        <div className={currentUser?.role === 'STORE' ? 'hidden' : ''}><div className="bg-slate-50 border border-slate-200/80 p-3 rounded-2xl space-y-2 shadow-2xs">
+        <div className={currentUser?.role === 'STORE' || currentUser?.role === 'PRODUCTION' ? 'hidden' : ''}><div className="bg-slate-50 border border-slate-200/80 p-3 rounded-2xl space-y-2 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
             <span className="flex items-center gap-1.5 text-[11px]">
               <Coins className="w-3.5 h-3.5 text-blue-600" /> Currency

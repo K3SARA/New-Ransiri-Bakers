@@ -6,6 +6,7 @@ import {
   Receipt,
   PackageCheck,
   ChefHat,
+  Wheat,
   Boxes,
   AlertTriangle
 } from 'lucide-react';
@@ -27,6 +28,7 @@ import { Cheques } from './pages/Cheques';
 import { Manufacturing } from './pages/Manufacturing';
 import { HrPayroll } from './pages/HrPayroll';
 import { Batches } from './pages/Batches';
+import { ProductionStock } from './pages/ProductionStock';
 import { Deliveries } from './pages/Deliveries';
 import { NeedsAttention } from './pages/NeedsAttention';
 import { DailySummary } from './pages/DailySummary';
@@ -44,6 +46,8 @@ import { ControlService, OrderService, authToken } from './services/api';
 import ransiriLogo from './assets/new-ransiri-logo.png';
 import { useIdleLogout, isSessionExpired, markActivity, clearActivity } from './hooks/useIdleLogout';
 
+const homeTab = (role?: string) => (role === 'PRODUCTION' ? 'batches' : role === 'STORE' ? 'deliveries' : 'dashboard');
+
 export const AppContent: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
     try {
@@ -54,7 +58,7 @@ export const AppContent: React.FC = () => {
         localStorage.removeItem('distributor_auth_user');
         return null;
       }
-      if (parsed && parsed.role !== 'REP' && isSessionExpired()) {
+      if (parsed && parsed.role !== 'REP' && parsed.role !== 'PRODUCTION' && isSessionExpired()) {
         // Admin idle for 30+ minutes since last use (app was closed or in the background)
         localStorage.removeItem('distributor_auth_user');
         authToken.clear();
@@ -67,14 +71,15 @@ export const AppContent: React.FC = () => {
     }
   });
 
-  const [currentTab, setCurrentTab] = useState<string>(() => (currentUser?.role === 'STORE' ? 'batches' : 'dashboard'));
+  const [currentTab, setCurrentTab] = useState<string>(() => homeTab(currentUser?.role));
   const isBoss = currentUser?.role === 'ADMIN' || currentUser?.role === 'MANAGER';
   const isStore = currentUser?.role === 'STORE';
+  const isProducer = currentUser?.role === 'PRODUCTION';
 
   // Live counts for the menu: problems to decide, deliveries waiting
   const [counts, setCounts] = useState<ControlMe | null>(null);
   const loadCounts = () => {
-    if (isBoss || isStore) ControlService.me().then(setCounts).catch(() => undefined);
+    if (isBoss || isStore || isProducer) ControlService.me().then(setCounts).catch(() => undefined);
   };
   useEffect(() => { setCounts(null); loadCounts(); }, [currentUser?.id]);
   useLiveRefresh(loadCounts, { pollInterval: 30000 });
@@ -145,13 +150,13 @@ export const AppContent: React.FC = () => {
   const handleLoginSuccess = (user: User) => {
     markActivity();
     setMustChange(localStorage.getItem('must_change_password') === '1');
-    setCurrentTab(user.role === 'STORE' ? 'batches' : 'dashboard');
+    setCurrentTab(homeTab(user.role));
     setCurrentUser(user);
   };
 
-  // Auto log out admins after 30 minutes without any interaction (outlet cashiers stay logged in
-  // so the till is always ready)
-  const { secondsLeft: idleSecondsLeft, stayActive } = useIdleLogout(!!currentUser && currentUser.role !== 'REP', handleLogout);
+  // Auto log out admins after 30 minutes without any interaction (outlet cashiers and producers stay
+  // logged in, so the till and the production phone are always ready)
+  const { secondsLeft: idleSecondsLeft, stayActive } = useIdleLogout(!!currentUser && currentUser.role !== 'REP' && currentUser.role !== 'PRODUCTION', handleLogout);
   const idleWarning = idleSecondsLeft !== null ? (
     <div className="fixed inset-x-0 bottom-4 z-[9999] flex justify-center px-4 pointer-events-none">
       <div role="alert" className="pointer-events-auto flex items-center gap-3 bg-slate-900 text-white text-xs sm:text-sm rounded-xl shadow-2xl px-4 py-3">
@@ -177,10 +182,15 @@ export const AppContent: React.FC = () => {
     return <RepMobilePortal user={currentUser} onLogout={handleLogout} />;
   }
 
-  const bottomNavItems = isStore ? [
+  const bottomNavItems = isProducer ? [
     { id: 'batches', label: 'Production', icon: ChefHat },
+    { id: 'production-stock', label: 'Ingredients', icon: Wheat },
     { id: 'deliveries', label: 'Deliveries', icon: PackageCheck, count: counts?.deliveries },
-    { id: 'lorry-loading', label: 'Send', icon: Store },
+    { id: 'menu', label: 'Menu', icon: Menu }
+  ] : isStore ? [
+    { id: 'deliveries', label: 'Deliveries', icon: PackageCheck, count: counts?.deliveries },
+    { id: 'production-stock', label: 'Production', icon: Wheat },
+    { id: 'lorry-loading', label: 'Outlets', icon: Store },
     { id: 'inventory', label: 'Stock', icon: Boxes },
     { id: 'menu', label: 'Menu', icon: Menu }
   ] : [
@@ -240,9 +250,9 @@ export const AppContent: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200/60 font-mono">
+            {isBoss && <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200/60 font-mono">
               {CURRENCIES[currency]?.symbol || 'Rs.'}
-            </span>
+            </span>}
             <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" title="System Active" />
           </div>
         </header>
@@ -261,12 +271,16 @@ export const AppContent: React.FC = () => {
             </button>
           )}
 
-          <div className={currentTab === 'batches' ? '' : 'hidden'}>
-            <Batches isActive={currentTab === 'batches'} user={currentUser} />
+          {!isStore && <div className={currentTab === 'batches' ? '' : 'hidden'}>
+            <Batches isActive={currentTab === 'batches'} user={currentUser} onOpenDeliveries={() => setCurrentTab('deliveries')} />
+          </div>}
+          <div className={currentTab === 'production-stock' ? '' : 'hidden'}>
+            <ProductionStock isActive={currentTab === 'production-stock'} user={currentUser} onOpenDeliveries={() => setCurrentTab('deliveries')} onOpenProblems={() => setCurrentTab('problems')} />
           </div>
           <div className={currentTab === 'deliveries' ? '' : 'hidden'}>
             <Deliveries isActive={currentTab === 'deliveries'} user={currentUser} onOpenProblems={() => setCurrentTab('problems')} />
           </div>
+          {!isProducer && <>
           <div className={currentTab === 'lorry-loading' ? '' : 'hidden'}>
             <LorryLoading isActive={currentTab === 'lorry-loading'} user={currentUser} />
           </div>
@@ -277,6 +291,7 @@ export const AppContent: React.FC = () => {
               onNavigateToSuppliers={isBoss ? () => setCurrentTab('suppliers') : undefined}
             />
           </div>
+          </>}
 
           {isBoss && <>
           <div className={currentTab === 'problems' ? '' : 'hidden'}>

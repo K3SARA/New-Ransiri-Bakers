@@ -466,8 +466,19 @@ Collections later are "old dues collected", not cash sales of the day.`
     keys: ['manufacturing', 'production', 'recipe', 'bom', 'batch', 'overhead', 'production run', 'raw material', 'ingredients'],
     answer: `Production and Recipes & Costs:
 - Recipes list the ingredients for one batch. "Est. Overhead Cost per Batch" (gas, power, labour) is added to the ingredient cost.
-- In Production: start a batch, count the ingredients, then enter how many were made. If the number differs from the plan, a manager approves it first.
+- First send ingredients in Production Stock ("Send ingredients"). Production counts them when they arrive.
+- In Production: start a batch, then enter how many were made. A batch uses only Production Stock, never Main Stock. If the number differs from the plan, a manager approves it first.
 - Cost price = (ingredients + overhead) / quantity made.`
+  },
+  {
+    title: 'Production Stock: ingredients in the production area',
+    keys: ['production stock', 'send ingredients', 'ingredients to production', 'send flour', 'producer', 'count production', 'unused ingredients'],
+    answer: `Production Stock is what you have sent from Main Stock to the production area:
+- Send: open Production Stock, press "Send ingredients" and enter the quantities. Production counts them on arrival.
+- A person with the "Producer" login sees only Production Stock. Main Stock, costs and prices are hidden.
+- Count: "Count now" checks what is left. Differences go to Needs Attention.
+- Unused ingredients: "Send back" returns them to Main Stock, where they are counted again.
+- Finished goods go to Main Stock. Fillings stay in Production Stock for the next batch.`
   },
   {
     title: 'Suppliers and purchases',
@@ -829,11 +840,11 @@ function makeAnswerers(d: AssistantDeps) {
       const ol = new Map(onLorries.map((x: any) => [x.productId, (x._sum.quantity || 0) + (x._sum.freeQuantity || 0)]));
       return {
         reply: ['Stock now:', ...prods.slice(0, LIST_CAP).map((p: any) =>
-          `- ${p.name}: ${qf(p.currentStock)} ${p.unit} in the warehouse${p.freeStock ? `, ${qf(p.freeStock)} free-issue` : ''}${p.damageStock ? `, ${qf(p.damageStock)} damaged` : ''}; ${qf(Number(ol.get(p.id) || 0))} at outlets${(p.currentStock || 0) <= (p.minStockAlert || 0) ? ' (LOW)' : ''}`)].join('\n')
+          `- ${p.name}: ${qf(p.currentStock)} ${p.unit} in main stock${p.productionStock ? `, ${qf(p.productionStock)} in production` : ''}${p.freeStock ? `, ${qf(p.freeStock)} free-issue` : ''}${p.damageStock ? `, ${qf(p.damageStock)} damaged` : ''}; ${qf(Number(ol.get(p.id) || 0))} at outlets${(p.currentStock || 0) <= (p.minStockAlert || 0) ? ' (LOW)' : ''}`)].join('\n')
       };
     }
     const all = await prisma.product.findMany({ orderBy: { name: 'asc' } });
-    const low = all.filter((p: any) => (p.currentStock || 0) <= (p.minStockAlert || 0));
+    const low = all.filter((p: any) => (p.currentStock || 0) + (p.isFilling ? p.productionStock || 0 : 0) <= (p.minStockAlert || 0));
     const out = low.filter((p: any) => (p.currentStock || 0) <= 0);
     const rows = (/\b(out of stock|no stock|zero|finished)\b/.test(q) ? out : low).slice(0, LIST_CAP);
     const head = /\b(out of stock|no stock|zero|finished)\b/.test(q)

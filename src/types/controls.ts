@@ -1,5 +1,5 @@
-export type Role = 'ADMIN' | 'MANAGER' | 'STORE' | 'REP';
-export const ROLE_NAMES: Record<Role, string> = { ADMIN: 'Owner', MANAGER: 'Manager', STORE: 'Store / Production', REP: 'Cashier' };
+export type Role = 'ADMIN' | 'MANAGER' | 'STORE' | 'PRODUCTION' | 'REP';
+export const ROLE_NAMES: Record<Role, string> = { ADMIN: 'Owner', MANAGER: 'Manager', STORE: 'Store keeper', PRODUCTION: 'Producer', REP: 'Cashier' };
 
 export interface ControlRules {
   sections: string[];
@@ -31,10 +31,16 @@ export interface IssueItem {
   issuedQty: number; issuedFreeQty: number; receivedQty?: number | null; receivedFreeQty?: number | null;
 }
 export interface StockIssue {
-  id: string; issueNumber: string; kind: 'OUTLET' | 'TRANSFER' | 'PRODUCTION' | 'SECTION'; status: 'WAITING' | 'RECEIVED' | 'BLOCKED' | 'CANCELLED';
+  id: string; issueNumber: string; kind: 'OUTLET' | 'TRANSFER' | 'PRODUCTION' | 'RETURN' | 'SECTION' | 'COUNT'; status: 'WAITING' | 'RECEIVED' | 'BLOCKED' | 'CANCELLED';
   destName: string; sourceName: string; lorryId?: string | null; runId?: string | null; notes?: string | null;
   issuedById?: string | null; issuedByName?: string | null; issuedAt: string;
   receivedByName?: string | null; receivedNote?: string | null; receivedAt?: string | null; items: IssueItem[];
+}
+
+/** inMain and value are left out for people who may not see them. */
+export interface ProductionItem { id: string; name: string; unit: string; inProduction: number; inMain?: number; value?: number }
+export interface ProductionStockData {
+  items: ProductionItem[]; waiting: number; blocked: number; countOnHold: boolean; lastCount: { at: string; by: string } | null;
 }
 
 export interface DayCloseItem {
@@ -50,7 +56,7 @@ export interface DayClose {
 }
 
 export interface Problem {
-  id: string; problemNumber: string; kind: 'DELIVERY' | 'OUTPUT' | 'STOCK' | 'CASH'; status: 'OPEN' | 'CLOSED'; title: string; place: string;
+  id: string; problemNumber: string; kind: 'DELIVERY' | 'OUTPUT' | 'STOCK' | 'CASH' | 'PRODUCTION'; status: 'OPEN' | 'CLOSED'; title: string; place: string;
   productName?: string | null; unit?: string | null; quantity: number; amount: number; userName?: string | null; staffReason?: string | null;
   resolution?: string | null; managerNote?: string | null; resolvedByName?: string | null; createdAt: string; resolvedAt?: string | null;
   issue?: StockIssue | null; run?: { batchNumber: string; targetQuantity: number; reportedQuantity?: number | null } | null;

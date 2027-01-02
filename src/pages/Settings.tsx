@@ -35,7 +35,8 @@ interface SettingsProps {
 
 const ROLE_CHOICES: { id: Role; text: string }[] = [
   { id: 'REP', text: 'Sells at one outlet' },
-  { id: 'STORE', text: 'Main stock and production' },
+  { id: 'PRODUCTION', text: 'Production only. Cannot see Main Stock or costs' },
+  { id: 'STORE', text: 'Main Stock. Sends to outlets and production' },
   { id: 'MANAGER', text: 'Everything except settings and logins' },
   { id: 'ADMIN', text: 'Everything' }
 ];
@@ -575,7 +576,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive, isOwner = false, c
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {[...users]
-              .sort((a, b) => ['ADMIN', 'MANAGER', 'STORE', 'REP'].indexOf(a.role) - ['ADMIN', 'MANAGER', 'STORE', 'REP'].indexOf(b.role))
+              .sort((a, b) => ['ADMIN', 'MANAGER', 'STORE', 'PRODUCTION', 'REP'].indexOf(a.role) - ['ADMIN', 'MANAGER', 'STORE', 'PRODUCTION', 'REP'].indexOf(b.role))
               .map(rep => {
                 const actualSales = rep.actualSalesThisMonth || 0;
 

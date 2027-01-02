@@ -294,7 +294,7 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
       });
 
       setSuccessMessage(
-        `Batch ${created.batchNumber} started. Next: open “Production” and count the ingredients.`
+        `Batch ${created.batchNumber} started. When it is ready, open “Production” and press “Finish batch”.`
       );
       setIsRunModalOpen(false);
       await loadAllData();
@@ -1130,7 +1130,8 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
                 const fRecipe = fillingRecipes.find((r) => r.productId === filling.id);
                 const usedIn = productRecipes.filter((r) => r.items.some((it) => it.componentProductId === filling.id));
                 const isGram = isGramUnit(filling.unit);
-                const lowStock = filling.currentStock <= (filling.minStockAlert || 0);
+                const inStock = filling.currentStock + (filling.productionStock || 0);
+                const lowStock = inStock <= (filling.minStockAlert || 0);
                 return (
                   <div
                     key={filling.id}
@@ -1154,7 +1155,7 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
                         <div className={`p-2.5 rounded-xl border ${lowStock ? 'bg-rose-50 border-rose-200' : 'bg-slate-50 border-slate-200/70'}`}>
                           <span className="text-[10px] text-slate-500 font-bold uppercase block">In Stock</span>
                           <span className={`font-mono font-bold text-sm ${lowStock ? 'text-rose-700' : 'text-slate-900'}`}>
-                            {formatIngredientQty(filling.currentStock, filling.unit)}
+                            {formatIngredientQty(inStock, filling.unit)}
                           </span>
                         </div>
                         <div className="p-2.5 rounded-xl border bg-slate-50 border-slate-200/70">
@@ -2109,7 +2110,7 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
                   <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
                     {activeRunRecipe.items.map((item) => {
                       const needed = item.quantity * multiplier;
-                      const avail = item.componentProduct?.currentStock || 0;
+                      const avail = item.componentProduct?.productionStock || 0;
                       const hasEnough = avail >= needed;
 
                       return (
@@ -2122,7 +2123,7 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
                               {item.componentProduct?.name}
                             </span>
                             <span className="text-[10px] text-slate-400">
-                              Stock: {formatIngredientQty(avail, item.componentProduct?.unit)}
+                              In production: {formatIngredientQty(avail, item.componentProduct?.unit)}
                             </span>
                           </div>
 
