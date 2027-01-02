@@ -8,12 +8,10 @@ import {
   AlertCircle,
   RefreshCw,
   Phone,
-  ShieldCheck,
   Edit2,
   Plus,
   MapPin,
   X,
-  Database,
   Download,
   Upload,
   Cloud,
@@ -25,13 +23,24 @@ import { LorryService, SettingsService, BackupService, AuthService } from '../se
 import { Lorry, SystemSettings, User } from '../types';
 import { useCurrency, CURRENCIES, CurrencyCode } from '../context/CurrencyContext';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
+import { Role, ROLE_NAMES } from '../types/controls';
+import { RulesSection } from '../components/controls/RulesSection';
 import { ReceiptPrintSettingsSection } from '../components/ReceiptPrintSettingsPanel';
 
 interface SettingsProps {
   isActive?: boolean;
+  isOwner?: boolean;
+  currentUserId?: string;
 }
 
-export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
+const ROLE_CHOICES: { id: Role; text: string }[] = [
+  { id: 'REP', text: 'Sells at one outlet' },
+  { id: 'STORE', text: 'Main stock and production' },
+  { id: 'MANAGER', text: 'Everything except settings and logins' },
+  { id: 'ADMIN', text: 'Everything' }
+];
+
+export const Settings: React.FC<SettingsProps> = ({ isActive, isOwner = false, currentUserId }) => {
   const { currency, setCurrency } = useCurrency();
   const [lorries, setLorries] = useState<Lorry[]>([]);
   const [settings, setSettings] = useState<SystemSettings>({
@@ -82,6 +91,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
     password: '',
     phone: '',
     lorryId: '',
+    role: 'REP' as Role,
     status: 'ACTIVE' as 'ACTIVE' | 'INACTIVE',
   });
   const [savingRep, setSavingRep] = useState(false);
@@ -96,6 +106,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
       password: '',
       phone: '',
       lorryId: lorries[0]?.id || '',
+      role: 'REP',
       status: 'ACTIVE'
     });
     setShowPassword(false);
@@ -111,6 +122,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
       password: '',
       phone: rep.phone || '',
       lorryId: rep.lorryId || '',
+      role: rep.role,
       status: rep.status
     });
     setShowPassword(false);
@@ -124,7 +136,11 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
       return;
     }
     if (isNewRep && !repForm.password.trim()) {
-      setRepError('Password is required for a new cashier.');
+      setRepError('Please set a password.');
+      return;
+    }
+    if (repForm.role === 'REP' && !repForm.lorryId) {
+      setRepError('Please choose the outlet of this cashier.');
       return;
     }
 
@@ -138,45 +154,46 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
           username: repForm.username.trim().toLowerCase(),
           password: repForm.password.trim(),
           phone: repForm.phone.trim() || undefined,
-          lorryId: repForm.lorryId || undefined,
-          role: 'REP'
+          lorryId: (repForm.role === 'REP' && repForm.lorryId) || undefined,
+          role: repForm.role
         });
-        setSaveSuccess(`Cashier "${repForm.fullName}" registered successfully!`);
+        setSaveSuccess(`${repForm.fullName} can now log in.`);
       } else if (editingRep) {
         await AuthService.updateUser(editingRep.id, {
           fullName: repForm.fullName.trim(),
           username: repForm.username.trim().toLowerCase(),
           phone: repForm.phone.trim() || undefined,
-          lorryId: repForm.lorryId || undefined,
+          lorryId: repForm.role === 'REP' ? repForm.lorryId : '',
+          role: repForm.role,
           status: repForm.status,
           ...(repForm.password.trim() ? { password: repForm.password.trim() } : {})
         });
-        setSaveSuccess(`Cashier "${repForm.fullName}" updated successfully!`);
+        setSaveSuccess(`${repForm.fullName} saved.`);
       }
 
       setTimeout(() => setSaveSuccess(null), 4000);
       setEditingRep(null);
       await loadData();
     } catch (err: any) {
-      setRepError(err.response?.data?.error || err.message || 'Failed to save cashier');
+      setRepError(err.response?.data?.error || err.message || 'Could not save this login.');
     } finally {
       setSavingRep(false);
     }
   };
 
   const handleDeleteRep = async (id: string, name: string) => {
-    if (!window.confirm(`Are you sure you want to delete or deactivate cashier "${name}"?`)) {
+    if (!window.confirm(`Remove the login of ${name}? They can no longer use the app.`)) {
       return;
     }
 
     try {
       setLoading(true);
       await AuthService.deleteUser(id);
-      setSaveSuccess(`Cashier "${name}" deleted/deactivated.`);
+      setSaveSuccess(`The login of ${name} was removed.`);
       setTimeout(() => setSaveSuccess(null), 4000);
       await loadData();
     } catch (err: any) {
-      setSaveError(err.response?.data?.error || err.message || 'Failed to delete cashier');
+      setSaveError(err.response?.data?.error || err.message || 'Could not remove this login.');
     } finally {
       setLoading(false);
     }
@@ -391,7 +408,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
             Outlets & Settings
           </h1>
           <p className="text-slate-500 text-xs sm:text-sm mt-1">
-            Update outlets, cashier logins, company details and bill terms.
+            {isOwner ? 'Outlets, logins, rules and company details.' : 'Outlets and printing. Only the owner can change logins, rules and company details.'}
           </p>
         </div>
 
@@ -514,16 +531,17 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
         </div>
       </div>
 
-      {/* SECTION 2: OUTLET CASHIERS */}
+      {/* SECTION 2: PEOPLE & LOGINS */}
+      {isOwner && <>
       <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
               <Users className="w-5 h-5 text-indigo-600" />
-              Outlet Cashiers
+              People &amp; logins
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Create a login for each cashier and link it to an outlet.
+              Each person has an own login and sees only what they need.
             </p>
           </div>
 
@@ -531,18 +549,18 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
             onClick={handleOpenAddRep}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold rounded-2xl shadow-sm transition self-start sm:self-auto cursor-pointer"
           >
-            <UserPlus className="w-4 h-4" /> Add Cashier
+            <UserPlus className="w-4 h-4" /> Add a person
           </button>
         </div>
 
         {/* Rep Cards Grid */}
-        {users.filter(u => u.role === 'REP').length === 0 ? (
+        {users.length === 0 ? (
           <div className="bg-white border border-dashed border-slate-200 rounded-3xl p-8 text-center space-y-3">
             <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
               <Users className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-800 text-sm">No Cashiers Registered Yet</h3>
+              <h3 className="font-bold text-slate-800 text-sm">No logins yet</h3>
               <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
                 Add a cashier for each outlet. They log in on the outlet’s phone, tablet or computer to make bills.
               </p>
@@ -556,8 +574,8 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-            {users
-              .filter(u => u.role === 'REP')
+            {[...users]
+              .sort((a, b) => ['ADMIN', 'MANAGER', 'STORE', 'REP'].indexOf(a.role) - ['ADMIN', 'MANAGER', 'STORE', 'REP'].indexOf(b.role))
               .map(rep => {
                 const actualSales = rep.actualSalesThisMonth || 0;
 
@@ -590,7 +608,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                               : 'bg-amber-50 text-amber-700 border border-amber-200/60'
                           }`}
                         >
-                          {rep.status}
+                          {rep.status === 'ACTIVE' ? 'Active' : 'Blocked'}
                         </span>
                       </div>
 
@@ -598,10 +616,10 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                       <div className="p-3 bg-slate-50/80 rounded-2xl space-y-1.5 border border-slate-100 text-xs">
                         <div className="flex items-center justify-between">
                           <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                            Assigned Outlet
+                            {ROLE_NAMES[rep.role]}
                           </span>
-                          <span className="font-mono font-bold text-slate-800">
-                            {rep.lorry?.vehicleNumber || 'Unassigned'}
+                          <span className={`font-bold ${rep.role === 'REP' && !rep.lorry ? 'text-rose-700' : 'text-slate-800'}`}>
+                            {rep.role === 'REP' ? rep.lorry?.vehicleNumber || 'No outlet yet' : ''}
                           </span>
                         </div>
 
@@ -613,10 +631,10 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between px-1 text-xs">
+                      {rep.role === 'REP' && <div className="flex items-center justify-between px-1 text-xs">
                         <span className="text-slate-500 font-medium">Sales this month</span>
                         <span className="font-mono font-bold text-slate-900">{currency} {actualSales.toLocaleString()}</span>
-                      </div>
+                      </div>}
                     </div>
 
                     {/* Card Actions */}
@@ -625,15 +643,16 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                         onClick={() => handleOpenEditRep(rep)}
                         className="flex-1 py-2 px-3 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <Edit2 className="w-3.5 h-3.5" /> Edit Cashier
+                        <Edit2 className="w-3.5 h-3.5" /> Edit
                       </button>
-                      <button
+                      {rep.id !== currentUserId && <button
                         onClick={() => handleDeleteRep(rep.id, rep.fullName)}
-                        title="Delete or deactivate cashier"
+                        title="Remove this login"
+                        aria-label={`Remove the login of ${rep.fullName}`}
                         className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
-                      </button>
+                      </button>}
                     </div>
                   </div>
                 );
@@ -641,6 +660,8 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
           </div>
         )}
       </div>
+
+      <RulesSection />
 
       {/* SECTION 3: COMPANY & BUSINESS PROFILE */}
       <form onSubmit={handleSaveSettings} className="space-y-6">
@@ -823,12 +844,13 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
           </div>
         </div>
       </form>
+      </>}
 
       {/* SECTION: RECEIPT PRINT SETTINGS (saved on this device) */}
       <ReceiptPrintSettingsSection />
 
       {/* SECTION: CLOUD BACKUP & OFFLINE DATA MIGRATION BRIDGE */}
-      <div className="bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-7 shadow-2xs space-y-5">
+      {isOwner && <div className="bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-7 shadow-2xs space-y-5">
         <div className="border-b border-slate-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -924,29 +946,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
             <span>Wipe All Data</span>
           </button>
         </div>
-      </div>
-
-      {/* SECTION 4: OFFLINE DATABASE ENGINE STATUS */}
-      <div className="bg-slate-50 border border-slate-200/80 rounded-3xl p-5 sm:p-6 text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
-            <Database className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="font-bold text-slate-800 text-sm block">
-              Offline Embedded SQLite Engine Active
-            </span>
-            <span>
-              All bills, inventory levels, and loading records remain stored locally on disk.
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 font-mono text-slate-600 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shrink-0">
-          <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          <span>Local Engine v1.2.0</span>
-        </div>
-      </div>
+      </div>}
 
       {/* EDIT / CREATE LORRY MODAL */}
       {editingLorry && (
@@ -1080,10 +1080,10 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-900 text-base">
-                    {isNewRep ? 'Register New Cashier' : 'Edit Cashier'}
+                    {isNewRep ? 'Add a person' : 'Edit login'}
                   </h3>
                   <p className="text-xs text-slate-400">
-                    Set the cashier’s login and outlet.
+                    Choose what this person does in the business.
                   </p>
                 </div>
               </div>
@@ -1105,6 +1105,15 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
             )}
 
             <form onSubmit={handleSaveRep} className="space-y-4">
+              <div role="radiogroup" aria-label="Role" className="grid grid-cols-2 gap-2">
+                {ROLE_CHOICES.map(r => (
+                  <button key={r.id} type="button" role="radio" aria-checked={repForm.role === r.id} disabled={editingRep.id === currentUserId} onClick={() => setRepForm({ ...repForm, role: r.id })}
+                    className={`text-left p-3 rounded-xl border transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${repForm.role === r.id ? 'bg-blue-50 border-blue-600 ring-1 ring-blue-600' : 'bg-white border-slate-300 hover:border-slate-400'}`}>
+                    <span className="block text-sm font-bold text-slate-900">{ROLE_NAMES[r.id]}</span>
+                    <span className="block text-xs text-slate-600 mt-0.5">{r.text}</span>
+                  </button>
+                ))}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
@@ -1164,35 +1173,35 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
+                {repForm.role === 'REP' && <div>
                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
-                    Assigned Outlet
+                    Outlet *
                   </label>
                   <select
                     value={repForm.lorryId}
                     onChange={(e) => setRepForm({ ...repForm, lorryId: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="">-- No Outlet Assigned --</option>
+                    <option value="">Choose the outlet…</option>
                     {lorries.map((l) => (
                       <option key={l.id} value={l.id}>
                         {l.vehicleNumber} ({l.driverName})
                       </option>
                     ))}
                   </select>
-                </div>
+                </div>}
 
                 <div>
                   <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
-                    Account Status
+                    Login
                   </label>
                   <select
                     value={repForm.status}
                     onChange={(e) => setRepForm({ ...repForm, status: e.target.value as any })}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="ACTIVE">ACTIVE (Authorized to Bill)</option>
-                    <option value="INACTIVE">INACTIVE (Login Blocked)</option>
+                    <option value="ACTIVE">Active</option>
+                    <option value="INACTIVE">Blocked</option>
                   </select>
                 </div>
               </div>
@@ -1211,7 +1220,7 @@ export const Settings: React.FC<SettingsProps> = ({ isActive }) => {
                   className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-sm transition disabled:opacity-50 inline-flex items-center gap-1.5"
                 >
                   <Save className="w-4 h-4" />
-                  {savingRep ? 'Saving Cashier...' : isNewRep ? 'Register Cashier' : 'Update Cashier'}
+                  {savingRep ? 'Saving…' : 'Save'}
                 </button>
               </div>
             </form>

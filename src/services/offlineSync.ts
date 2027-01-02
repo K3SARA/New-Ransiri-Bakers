@@ -7,7 +7,8 @@ export type OfflineQueueItemType =
   | 'LORRY_BILL'
   | 'ORDER_CREATE'
   | 'CUSTOMER_PAYMENT'
-  | 'EXPENSE_CREATE';
+  | 'EXPENSE_CREATE'
+  | 'SHIFT_START';
 
 export interface OfflineQueueItem {
   id: string;
@@ -138,6 +139,16 @@ export function generateUniqueReceiptNumber(prefix = 'RCP', deviceTag?: string):
   return `${prefix}-${y}${m}${d}-${cleanTag}-${rand}`;
 }
 
+interface SyncExecutors {
+  sendLorryBill: (lorryId: string, payload: any) => Promise<any>;
+  sendOrder: (payload: any) => Promise<any>;
+  sendPayment: (customerId: string, payload: any) => Promise<any>;
+  sendExpense: (payload: any) => Promise<any>;
+  sendShiftStart?: (payload: any) => Promise<any>;
+}
+
+let syncRunning = false;
+
 export const OfflineQueue = {
   getAll(): OfflineQueueItem[] {
     try {
@@ -176,12 +187,7 @@ export const OfflineQueue = {
     return newItem;
   },
 
-  async syncAll(executors: {
-    sendLorryBill: (lorryId: string, payload: any) => Promise<any>;
-    sendOrder: (payload: any) => Promise<any>;
-    sendPayment: (customerId: string, payload: any) => Promise<any>;
-    sendExpense: (payload: any) => Promise<any>;
-  }): Promise<{ syncedCount: number; remainingCount: number; lastError?: string }> {
+  async syncAll(executors: SyncExecutors): Promise<{ syncedCount: number; remainingCount: number; lastError?: string }> {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       return { syncedCount: 0, remainingCount: this.count() };
     }
@@ -190,6 +196,17 @@ export const OfflineQueue = {
     if (queue.length === 0) {
       return { syncedCount: 0, remainingCount: 0 };
     }
+    // Only one sync at a time, so nothing is sent twice
+    if (syncRunning) return { syncedCount: 0, remainingCount: queue.length };
+    syncRunning = true;
+    try {
+      return await this.sendAll(queue, executors);
+    } finally {
+      syncRunning = false;
+    }
+  },
+
+  async sendAll(queue: OfflineQueueItem[], executors: SyncExecutors): Promise<{ syncedCount: number; remainingCount: number; lastError?: string }> {
 
     let syncedCount = 0;
     const remaining: OfflineQueueItem[] = [];
@@ -206,6 +223,8 @@ export const OfflineQueue = {
           await executors.sendPayment(item.customerId, item.payload);
         } else if (item.type === 'EXPENSE_CREATE') {
           await executors.sendExpense(item.payload);
+        } else if (item.type === 'SHIFT_START' && executors.sendShiftStart) {
+          await executors.sendShiftStart(item.payload);
         }
         syncedCount++;
       } catch (err: any) {
@@ -222,6 +241,9 @@ export const OfflineQueue = {
       }
     }
 
+    // Bills saved while the sync was running stay in the queue
+    const sent = new Set(queue.map(q => q.id));
+    remaining.push(...this.getAll().filter(q => !sent.has(q.id)));
     this.saveAll(remaining);
     return { syncedCount, remainingCount: remaining.length, lastError };
   }

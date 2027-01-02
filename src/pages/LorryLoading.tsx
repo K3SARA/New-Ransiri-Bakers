@@ -17,7 +17,9 @@ import {
   Printer,
   PackageMinus
 } from 'lucide-react';
-import { Lorry, Product, LorryLoading as LorryLoadingType, LorryTransfer } from '../types';
+import { Lorry, Product, LorryLoading as LorryLoadingType, LorryTransfer, User } from '../types';
+import { StockIssue } from '../types/controls';
+import { printIssue } from '../components/controls/ReceiveModal';
 import { LorryService, ProductService } from '../services/api';
 import { useCurrency } from '../context/CurrencyContext';
 import { LorryLoadingPrintModal } from '../components/LorryLoadingPrintModal';
@@ -39,9 +41,10 @@ interface LoadingRow {
 
 export interface LorryLoadingProps {
   isActive?: boolean;
+  user?: User;
 }
 
-export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) => {
+export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true, user }) => {
   const { formatMoney } = useCurrency();
   const [lorries, setLorries] = useState<Lorry[]>([]);
   const [selectedLorryId, setSelectedLorryId] = useState<string>('');
@@ -51,6 +54,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
     { productId: '', quantity: 0 }
   ]);
   const [notes, setNotes] = useState<string>('');
+  const [sentIssue, setSentIssue] = useState<StockIssue | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -343,22 +347,12 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
+    setSentIssue(null);
 
     const validRows = loadingRows.filter(r => r.productId && ((r.quantity > 0) || ((r.freeQuantity || 0) > 0)));
     if (validRows.length === 0) {
       setErrorMessage('Please add at least one product with a quantity greater than zero.');
       return;
-    }
-
-    // A new loading starts a new trip: bills after this point count to the new loading sheet.
-    const previousLoading = selectedLorry?.loadings?.[0];
-    if (previousLoading && previousLoading.status !== 'SETTLED') {
-      const proceed = window.confirm(
-        `${selectedLorry?.vehicleNumber} still has an open loading (${previousLoading.loadingNumber}) that has not been settled.\n\n` +
-        `Settle it first in Day Settlement so each day's sales and cash stay separate.\n\n` +
-        `Press OK to add this as a new loading anyway (extra stock for the same day), or Cancel to go back.`
-      );
-      if (!proceed) return;
     }
 
     // Verify warehouse inventory
@@ -391,13 +385,9 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
         notes: notes.trim() || undefined
       });
 
-      setSuccessMessage(
-        res.toppedUp
-          ? `Added ${res.addedUnits ?? 0} units to gate pass ${res.loadingNumber} of ${selectedLorry?.vehicleNumber} (now ${res.totalLoadedItems} units in total). Warehouse stock deducted.`
-          : `Successfully loaded ${res.totalLoadedItems} units to ${selectedLorry?.vehicleNumber} on gate pass ${res.loadingNumber}! Warehouse stock deducted.`
-      );
-      setPrintLoadingData(res);
-      setIsPrintModalOpen(true);
+      setSuccessMessage(`Sent to ${selectedLorry?.vehicleNumber} (${res.issueNumber}). The cashier there must count the goods before they can be sold.`);
+      setSentIssue(res);
+      setPrintLoadingData(null);
       try {
         localStorage.removeItem(DRAFT_KEY);
       } catch (e) {}
@@ -416,33 +406,33 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 pb-52 sm:pb-52 lg:pb-52 space-y-5 sm:space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-600 mb-1">
             <Boxes className="w-4 h-4" />
-            <span>Step 2: Send Stock Out</span>
+            <span>Stock</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
             Send Stock to Outlets
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Send finished goods from the Central Warehouse to each outlet.
+            Send goods from main stock to an outlet. The cashier there counts them.
           </p>
         </div>
 
         <div className="self-start sm:self-auto flex flex-wrap items-center gap-2">
-          <button
+          {user?.role !== 'STORE' && <button
             type="button"
-            onClick={() => { setErrorMessage(null); setSuccessMessage(null); setIsUnloadOpen(true); }}
+            onClick={() => { setErrorMessage(null); setSuccessMessage(null); setSentIssue(null); setIsUnloadOpen(true); }}
             disabled={!activeLoading || !selectedLorry}
             title={activeLoading ? `Take wrongly loaded items off ${activeLoading.loadingNumber} and back to the warehouse` : 'This outlet has no open gate pass'}
             className="inline-flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-amber-50 border border-amber-300 text-amber-700 active:scale-95 font-bold text-xs rounded-2xl shadow-2xs transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white"
           >
             <PackageMinus className="w-4 h-4" />
             <span>Unload Items</span>
-          </button>
+          </button>}
 
           <button
             type="button"
@@ -469,7 +459,17 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
             <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
             <span>{successMessage}</span>
           </div>
-          {printLoadingData && (
+          {sentIssue && (
+            <button
+              type="button"
+              onClick={() => printIssue(sentIssue)}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-bold text-xs shadow-2xs transition shrink-0 cursor-pointer self-start sm:self-auto"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print delivery note</span>
+            </button>
+          )}
+          {printLoadingData && !sentIssue && (
             <button
               type="button"
               onClick={() => setIsPrintModalOpen(true)}
@@ -649,7 +649,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
                     {/* Searchable Product Selector */}
                     <div className="flex-1 w-full min-w-0 relative">
                       <label className="h-5 mb-1.5 flex items-center text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
-                        Product from Central Warehouse
+                        Item
                       </label>
 
                       {/* Combobox Button */}
@@ -881,9 +881,9 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
                     {calculateTotalUnits()} Units
                   </span>
                 </div>
-                <div>
+                <div className={user?.role === 'STORE' ? 'hidden' : ''}>
                   <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
-                    Estimated Stock Value
+                    Value
                   </span>
                   <span className="text-xl font-bold text-blue-600 font-mono">
                     {formatMoney(calculateTotalEstimatedValue())}
@@ -910,7 +910,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
                   className="flex-1 sm:flex-initial px-6 py-3 bg-[#0071E3] hover:bg-blue-600 active:scale-[0.99] text-white text-xs font-bold rounded-2xl shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50"
                 >
                   <PackageCheck className="w-4 h-4" />
-                  <span>{submitting ? 'Transferring Stock...' : activeLoading ? `Add to Gate Pass ${activeLoading.loadingNumber}` : 'Confirm & Send Stock'}</span>
+                  <span>{submitting ? 'Sending…' : 'Send stock'}</span>
                 </button>
               </div>
             </div>
@@ -927,7 +927,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
             onClick={() => setInfoPanel(null)}
             aria-hidden="true"
           />
-          <div className="fixed z-50 right-4 sm:right-6 bottom-[13rem] md:bottom-[8.5rem] w-[min(420px,calc(100vw-2rem))] max-h-[calc(100vh-12rem)] overflow-y-auto rounded-3xl shadow-2xl animate-fadeIn">
+          <div className="fixed z-50 right-4 sm:right-6 bottom-[17rem] md:bottom-[13rem] w-[min(420px,calc(100vw-2rem))] max-h-[calc(100vh-18rem)] overflow-y-auto rounded-3xl shadow-2xl animate-fadeIn">
           {/* Active Gate Pass status */}
           {infoPanel === 'loading' && (
           <div className="bg-white rounded-3xl border border-slate-200/80 p-5 space-y-4">
@@ -1124,7 +1124,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
       )}
 
       {/* Floating round buttons (bottom-right) */}
-      <div className="fixed z-50 right-4 sm:right-6 bottom-20 md:bottom-6 flex flex-col items-center gap-3 print:hidden">
+      <div className="fixed z-50 right-4 sm:right-6 bottom-36 md:bottom-24 flex flex-col items-center gap-3 print:hidden">
         <button
           type="button"
           onClick={() => setInfoPanel(infoPanel === 'loading' ? null : 'loading')}
@@ -1302,7 +1302,7 @@ export const LorryLoading: React.FC<LorryLoadingProps> = ({ isActive = true }) =
           loadData();
           if (selectedLorryId) fetchActiveLoading(selectedLorryId);
           setSuccessMessage(
-            `outlet transfer recorded successfully (Voucher: ${transfer.transferNumber}). Outlet balances updated!`
+            `Transfer ${transfer.transferNumber} sent. The receiving outlet must count the goods before they can be sold there.`
           );
         }}
       />

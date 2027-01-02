@@ -136,7 +136,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 font-semibold rounded-2xl shadow-2xs transition text-xs"
           >
             <RotateCcw className="w-4 h-4 text-emerald-600" />
-            <span className="truncate">Settlement</span>
+            <span className="truncate">Close the Day</span>
           </button>
         </div>
       </div>

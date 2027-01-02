@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
+  Clock,
   Users,
   Calendar,
   DollarSign,
@@ -33,11 +34,21 @@ import { useCurrency } from '../context/CurrencyContext';
 import { PayslipModal } from '../components/PayslipModal';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { localYmd } from '../utils/localDate';
+import { ShiftsPanel } from '../components/controls/ShiftsPanel';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
+
+interface AttendanceEntry {
+  status: AttendanceStatus;
+  otHours: number;
+  notes: string;
+  checkInTime?: string;
+  checkOutTime?: string;
+  workedHours?: number;
+}
 
 interface HrPayrollProps {
   isActive?: boolean;
@@ -47,7 +58,7 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
   const { formatMoney } = useCurrency();
 
   // Active top tab
-  const [activeTab, setActiveTab] = useState<'staff' | 'attendance' | 'advances' | 'payroll'>('staff');
+  const [activeTab, setActiveTab] = useState<'staff' | 'attendance' | 'shifts' | 'advances' | 'payroll'>('staff');
 
   // Summary State
   const [summary, setSummary] = useState<HrPayrollSummary | null>(null);
@@ -66,7 +77,7 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
     const day = String(d.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
   });
-  const [attendanceMap, setAttendanceMap] = useState<Record<string, { status: AttendanceStatus; otHours: number; notes: string }>>({});
+  const [attendanceMap, setAttendanceMap] = useState<Record<string, AttendanceEntry>>({});
   const [attendanceSaving, setAttendanceSaving] = useState(false);
 
   // Advances State
@@ -138,13 +149,16 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
         ? response.attendances
         : [];
 
-      const map: Record<string, { status: AttendanceStatus; otHours: number; notes: string }> = {};
+      const map: Record<string, AttendanceEntry> = {};
       records.forEach((r: any) => {
         const rawStatus = r.status === 'PENDING' ? 'PRESENT' : r.status;
         map[r.employeeId] = {
           status: (rawStatus || 'PRESENT') as AttendanceStatus,
           otHours: Number(r.otHours) || 0,
-          notes: r.notes || ''
+          notes: r.notes || '',
+          checkInTime: r.checkInTime || '',
+          checkOutTime: r.checkOutTime || '',
+          workedHours: Number(r.workedHours) || undefined
         };
       });
 
@@ -229,6 +243,7 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
     setAttendanceMap((prev) => ({
       ...prev,
       [empId]: {
+        ...prev[empId],
         status,
         otHours: prev[empId]?.otHours || 0,
         notes: prev[empId]?.notes || ''
@@ -240,6 +255,7 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
     setAttendanceMap((prev) => ({
       ...prev,
       [empId]: {
+        ...prev[empId],
         status: prev[empId]?.status || 'PRESENT',
         otHours: Math.max(0, otHours),
         notes: prev[empId]?.notes || ''
@@ -248,9 +264,10 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
   };
 
   const handleMarkAllPresent = () => {
-    const updated: Record<string, { status: AttendanceStatus; otHours: number; notes: string }> = {};
+    const updated: Record<string, AttendanceEntry> = {};
     employees.filter((e) => e.status === 'ACTIVE').forEach((emp) => {
       updated[emp.id] = {
+        ...attendanceMap[emp.id],
         status: 'PRESENT',
         otHours: attendanceMap[emp.id]?.otHours || 0,
         notes: attendanceMap[emp.id]?.notes || ''
@@ -264,12 +281,15 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
     try {
       const activeEmps = employees.filter((e) => e.status === 'ACTIVE');
       const records = activeEmps.map((emp) => {
-        const data = attendanceMap[emp.id] || { status: 'PRESENT', otHours: 0, notes: '' };
+        const data: AttendanceEntry = attendanceMap[emp.id] || { status: 'PRESENT', otHours: 0, notes: '' };
         return {
           employeeId: emp.id,
           status: data.status,
           otHours: data.otHours,
-          notes: data.notes
+          notes: data.notes,
+          checkInTime: data.checkInTime || undefined,
+          checkOutTime: data.checkOutTime || undefined,
+          workedHours: data.workedHours
         };
       });
 
@@ -508,6 +528,16 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
         </button>
 
         <button
+          onClick={() => setActiveTab('shifts')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl transition cursor-pointer ${
+            activeTab === 'shifts' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Clock className="w-4 h-4" />
+          <span>Shifts</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('advances')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl transition cursor-pointer ${
             activeTab === 'advances' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
@@ -527,6 +557,8 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
           <span>Payroll & Payslips</span>
         </button>
       </div>
+
+      {activeTab === 'shifts' && <ShiftsPanel isActive={isActive} />}
 
       {/* ---------------------------------------------------- */}
       {/* TAB 1: STAFF DIRECTORY */}
@@ -773,6 +805,7 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
                     <th className="py-3 px-4">Staff Member</th>
                     <th className="py-3 px-4">Department</th>
                     <th className="py-3 px-4 text-center">Status Toggle</th>
+                    <th className="py-3 px-4 text-center">In / Out</th>
                     <th className="py-3 px-4 text-center">OT Hours</th>
                     <th className="py-3 px-4">Notes / Remarks</th>
                   </tr>
@@ -781,7 +814,7 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
                   {employees
                     .filter((e) => e.status === 'ACTIVE')
                     .map((emp) => {
-                      const entry = attendanceMap[emp.id] || { status: 'PRESENT', otHours: 0, notes: '' };
+                      const entry: AttendanceEntry = attendanceMap[emp.id] || { status: 'PRESENT', otHours: 0, notes: '' };
                       return (
                         <tr key={emp.id} className="hover:bg-slate-50/60 transition">
                           <td className="py-3 px-4">
@@ -831,6 +864,16 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
                                 );
                               })}
                             </div>
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            <div className="inline-flex items-center gap-1.5">
+                              {(['checkInTime', 'checkOutTime'] as const).map(k => (
+                                <input key={k} type="time" aria-label={`${k === 'checkInTime' ? 'In' : 'Out'} time of ${emp.fullName}`} value={entry[k] || ''}
+                                  onChange={e => setAttendanceMap(prev => ({ ...prev, [emp.id]: { ...entry, [k]: e.target.value, workedHours: undefined } }))}
+                                  className="py-1 px-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0071E3]/20" />
+                              ))}
+                            </div>
+                            {!!entry.workedHours && <span className="block text-[11px] text-slate-500 mt-0.5">{entry.workedHours} h worked</span>}
                           </td>
                           <td className="py-3 px-4 text-center">
                             <div className="inline-flex items-center gap-1.5">
@@ -884,7 +927,7 @@ export const HrPayroll: React.FC<HrPayrollProps> = ({ isActive }) => {
               <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
               <span>
                 <strong>Cross-Wired Accounting:</strong> Cash advances granted here automatically record in{' '}
-                <strong>Expenses & Opex</strong> under category <em>SALARIES</em>. When the monthly payslip is generated,
+                <strong>Expenses</strong> under category <em>SALARIES</em>. When the monthly payslip is generated,
                 advances are automatically deducted.
               </span>
             </div>
@@ -1807,6 +1850,7 @@ const RunPayrollModal: React.FC<RunPayrollModalProps> = ({
                 <div>
                   <span className="text-slate-400 text-[10.5px] block font-medium">Worked</span>
                   <span className="font-bold text-slate-800 text-sm">{preview.workedDays} Days</span>
+                  {preview.workedHours > 0 && <span className="block text-[11px] text-slate-500">{preview.workedHours} h</span>}
                 </div>
                 <div>
                   <span className="text-slate-400 text-[10.5px] block font-medium">Absent</span>
@@ -1876,6 +1920,12 @@ const RunPayrollModal: React.FC<RunPayrollModalProps> = ({
                     <span>EPF (8%):</span>
                     <span className="font-mono font-medium">-{formatMoney(preview.epfDeduction)}</span>
                   </div>
+                  {(preview.staffDeductions || []).map((d: any) => (
+                    <div key={d.id} className="flex justify-between gap-2 text-rose-600">
+                      <span>Approved: {d.reason}</span>
+                      <span className="font-mono font-medium shrink-0">-{formatMoney(d.amount)}</span>
+                    </div>
+                  ))}
                   <div className="pt-1 border-t border-slate-200">
                     <label className="text-[10px] text-slate-400 block font-medium">Other Deductions</label>
                     <input

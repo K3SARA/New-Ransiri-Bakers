@@ -11,7 +11,7 @@ import {
   Truck,
   FileSpreadsheet
 } from 'lucide-react';
-import { ProductService } from '../services/api';
+import { ControlService, ProductService } from '../services/api';
 import { Product } from '../types';
 import { ProductModal } from '../components/ProductModal';
 import { StockAdjustModal } from '../components/StockAdjustModal';
@@ -22,15 +22,19 @@ import { useLiveRefresh } from '../hooks/useLiveRefresh';
 interface InventoryProps {
   onNavigateToSuppliers?: () => void;
   isActive?: boolean;
+  /** Store staff can look, not change, and see no money */
+  readOnly?: boolean;
 }
 
-export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isActive }) => {
+export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isActive, readOnly = false }) => {
   const { formatMoney } = useCurrency();
   const [products, setProducts] = useState<Product[]>([]);
   const [, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
-  const [materialFilter, setMaterialFilter] = useState<'ALL' | 'FINISHED' | 'RAW'>('ALL');
+  const [materialFilter, setMaterialFilter] = useState<'ALL' | 'FINISHED' | 'RAW' | 'SUPPLY'>('ALL');
+  const [section, setSection] = useState('');
+  const [sections, setSections] = useState<string[]>([]);
 
   // Modal states
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -46,6 +50,7 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
       // case-sensitive on PostgreSQL, and per-keystroke requests could return out of order.
       const data = await ProductService.getAll(lowStockOnly);
       setProducts(data);
+      ControlService.rules().then(r => setSections(r.sections)).catch(() => undefined);
     } catch (err) {
       console.error('Failed to load inventory', err);
     } finally {
@@ -92,17 +97,17 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-600 mb-1">
             <Boxes className="w-4 h-4" />
-            <span>Step 1: Central Warehouse Stock</span>
+            <span>Stock</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1D1D1F]">
-            Central Warehouse Stock
+            Main Stock
           </h1>
           <p className="text-slate-500 text-xs sm:text-sm mt-0.5 sm:mt-1">
-            Bulk stock inward from suppliers. Items here are sent to the outlets.
+            Everything kept at the factory. Goods go from here to production and the outlets.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+        {!readOnly && <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
           <button
             onClick={() => setIsBulkImportModalOpen(true)}
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 bg-white hover:bg-slate-50 active:scale-[0.98] text-slate-700 font-semibold rounded-2xl border border-slate-200/90 hover:border-slate-300 transition text-xs shadow-2xs cursor-pointer"
@@ -117,7 +122,7 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold rounded-2xl border border-emerald-200 transition text-xs"
             >
               <Package className="w-4 h-4 text-emerald-600" />
-              Receive Inbound GRN
+              Receive from a supplier
             </button>
           )}
           <button
@@ -125,13 +130,13 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#0071E3] hover:bg-blue-600 active:scale-[0.98] text-white font-semibold rounded-2xl shadow-sm transition text-xs"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
-            Add New Product
+            Add an item
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* Stock Valuation & Free Issue Summary Cards */}
-      {(() => {
+      {!readOnly && (() => {
         const totalInvestedCost = products.reduce((sum, p) => sum + (p.currentStock * p.costPrice), 0);
         const totalFreeUnits = products.reduce((sum, p) => sum + (p.freeStock || 0), 0);
         const totalFreeMarketValue = products.reduce((sum, p) => sum + ((p.freeStock || 0) * (p.unitPrice || 0)), 0);
@@ -215,7 +220,7 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Finished Goods
+              For sale
             </button>
             <button
               onClick={() => setMaterialFilter('RAW')}
@@ -225,7 +230,17 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Raw Materials
+              Ingredients
+            </button>
+            <button
+              onClick={() => setMaterialFilter('SUPPLY')}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+                materialFilter === 'SUPPLY'
+                  ? 'bg-white text-teal-700 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Supplies
             </button>
           </div>
 
@@ -243,6 +258,18 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
         </div>
       </div>
 
+      {/* Sections */}
+      {products.some(p => p.section) && (
+        <div className="flex flex-wrap gap-2">
+          {[['', 'All sections'], ...[...new Set([...sections, ...products.map(p => p.section || '')])].filter(s => s && products.some(p => p.section === s)).map(s => [s, s]), ...(products.some(p => !p.section) ? [['-', 'No section']] : [])].map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}
+              className={`min-h-[40px] px-4 rounded-full border text-sm font-semibold transition cursor-pointer ${section === id ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-300 text-slate-700 hover:border-slate-400'}`}>
+              {label} <span className={section === id ? 'text-slate-300' : 'text-slate-400'}>{id === '' ? products.length : products.filter(p => (id === '-' ? !p.section : p.section === id)).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Products Table */}
       <div className="bg-white border border-slate-200/70 rounded-2xl sm:rounded-3xl shadow-2xs overflow-hidden">
         <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
@@ -252,10 +279,10 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
                 <th className="px-7 py-4">SKU</th>
                 <th className="px-6 py-4">Product Name</th>
                 <th className="px-6 py-4">Category</th>
-                <th className="px-6 py-4">Price / Cost</th>
-                <th className="px-6 py-4">Warehouse Stock (Paid + Free)</th>
+                {!readOnly && <th className="px-6 py-4">Price / Cost</th>}
+                <th className="px-6 py-4">In main stock</th>
                 <th className="px-6 py-4">At Outlets</th>
-                <th className="px-7 py-4 text-right">Inward / Edit</th>
+                {!readOnly && <th className="px-7 py-4 text-right">Change</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -264,9 +291,11 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
                 const searchTerms = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
                 const filteredProducts = products.filter(p => {
                   if (materialFilter === 'FINISHED' && p.isRawMaterial) return false;
-                  if (materialFilter === 'RAW' && !p.isRawMaterial) return false;
+                  if (materialFilter === 'RAW' && (!p.isRawMaterial || p.isConsumable)) return false;
+                  if (materialFilter === 'SUPPLY' && !p.isConsumable) return false;
+                  if (section && (section === '-' ? p.section : p.section !== section)) return false;
                   if (searchTerms.length === 0) return true;
-                  const haystack = [p.name, p.sku, p.category, (p as any).supplier?.name]
+                  const haystack = [p.name, p.sku, p.category, p.section, (p as any).supplier?.name]
                     .filter(Boolean)
                     .join(' ')
                     .toLowerCase();
@@ -301,10 +330,11 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
                         <div className="flex items-center gap-2 mt-0.5">
                           <span className="text-xs text-slate-400">Pack: {p.unit}</span>
                           {p.isRawMaterial && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-purple-50 text-purple-700 border border-purple-200/60 font-mono">
-                              Raw Material
+                            <span className={`text-[11px] font-bold px-1.5 rounded border ${p.isConsumable ? 'bg-teal-50 text-teal-700 border-teal-200/60' : 'bg-purple-50 text-purple-700 border-purple-200/60'}`}>
+                              {p.isConsumable ? 'Supplies, never sold' : 'Ingredient'}
                             </span>
                           )}
+                          {p.section && <span className="text-[11px] font-semibold px-1.5 rounded bg-slate-100 text-slate-600">{p.section}</span>}
                           {p.freeRatioBuy && p.freeRatioBuy > 0 && p.freeRatioGet ? (
                             <span className="px-2 py-0.5 bg-blue-50 text-blue-700 font-semibold rounded-md text-xs">
                               Promo: Buy {p.freeRatioBuy} + {p.freeRatioGet} Free
@@ -322,7 +352,7 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
                           {p.category}
                         </span>
                       </td>
-                      <td className="px-6 py-4 font-bold text-slate-900 font-mono">
+                      {!readOnly && <td className="px-6 py-4 font-bold text-slate-900 font-mono">
                         {p.isRawMaterial ? (
                           <div className="flex flex-col">
                             <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md w-fit">
@@ -340,7 +370,7 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
                             </span>
                           </div>
                         )}
-                      </td>
+                      </td>}
                       <td className="px-6 py-4">
                         <div className="flex flex-col gap-1.5">
                           <div className="flex items-center gap-2">
@@ -397,12 +427,12 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
                           )}
                         </div>
                       </td>
-                      <td className="px-7 py-4 text-right space-x-2 whitespace-nowrap">
+                      {!readOnly && <td className="px-7 py-4 text-right space-x-2 whitespace-nowrap">
                         <button
                           onClick={() => openAdjustModal(p)}
                           className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold rounded-xl transition inline-flex items-center gap-1 border border-emerald-200/60"
                         >
-                          <ArrowDownRight className="w-3.5 h-3.5" /> Bulk Inward
+                          <ArrowDownRight className="w-3.5 h-3.5" /> Add stock
                         </button>
                         <button
                           onClick={() => openEditModal(p)}
@@ -418,7 +448,7 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
-                      </td>
+                      </td>}
                     </tr>
                   );
                 });
@@ -433,6 +463,7 @@ export const Inventory: React.FC<InventoryProps> = ({ onNavigateToSuppliers, isA
         isOpen={isProductModalOpen}
         product={editingProduct}
         defaultIsRawMaterial={materialFilter === 'RAW'}
+        defaultIsConsumable={materialFilter === 'SUPPLY'}
         onClose={() => setIsProductModalOpen(false)}
         onSaved={loadProducts}
       />

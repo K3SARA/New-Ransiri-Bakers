@@ -19,6 +19,7 @@ import { formatQty } from '../utils/weightUnits';
 
 // Kg / Litre items can be partly sold (8.5 Kg left): keep sums free of float noise
 const roundQ = (n: number) => Math.round(n * 1000) / 1000;
+import { DayCloseWizard } from '../components/controls/DayCloseWizard';
 import { InterLorryTransferModal } from '../components/InterLorryTransferModal';
 import { InterLorryTransferPrintModal } from '../components/InterLorryTransferPrintModal';
 
@@ -53,12 +54,11 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
   const [selectedLorryId, setSelectedLorryId] = useState<string>('');
   const [activeLoading, setActiveLoading] = useState<LorryLoading | null>(null);
   const [returnRows, setReturnRows] = useState<ReturnRow[]>([]);
-  const [cashHandover, setCashHandover] = useState<string>('');
-  const [notes, setNotes] = useState<string>('');
   // Normal day-end: hand over the cash; the stock stays at the outlet and opens the next gate pass.
   // Off = count everything and send it all back to the warehouse (e.g. closing an outlet).
   const [cashOnly, setCashOnly] = useState<boolean>(true);
   const [isReturnOpen, setIsReturnOpen] = useState<boolean>(false);
+  const [isCloseOpen, setIsCloseOpen] = useState<boolean>(false);
 
   // Quick Route Expense Modal
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState<boolean>(false);
@@ -144,13 +144,9 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
             expectedFree: retFree
           };
         });
-        const expSum = active.expenses?.reduce((acc, e) => acc + e.amount, 0) || 0;
-        const netCash = Math.max(0, active.cashCollected - expSum);
         setReturnRows(rows);
-        setCashHandover(netCash.toString());
       } else {
         setReturnRows([]);
-        setCashHandover('');
       }
     } catch (err) {
       setActiveLoading(null);
@@ -188,7 +184,6 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
   const carriedInUnits = roundQ(returnRows.reduce((acc, r) => acc + r.carriedInQty + r.carriedInFreeQty, 0));
   const totalRouteExpenses = activeLoading?.expenses?.reduce((acc, e) => acc + e.amount, 0) || 0;
   const netExpectedCash = Math.max(0, (activeLoading?.cashCollected || 0) - totalRouteExpenses);
-  const cashDifference = (parseFloat(cashHandover) || 0) - netExpectedCash;
 
   const handleAddRouteExpense = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -232,11 +227,10 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
 
     setErrorMessage(null);
     setSuccessMessage(null);
-    if (cashOnly && !window.confirm(
-      `Close the day for ${selectedLorry?.vehicleNumber}?\n\nGate pass ${activeLoading.loadingNumber} closes with a cash handover of Rs. ${(parseFloat(cashHandover) || 0).toFixed(2)}. ` +
-      `The stock stays at the outlet and starts a new gate pass. Nothing goes back to the warehouse.\n\nMake sure the cashier's device has sent all its bills first.`
-    )) return;
-
+    if (cashOnly) {
+      setIsCloseOpen(true);
+      return;
+    }
     try {
       setSubmitting(true);
       const payload = {
@@ -246,20 +240,11 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
           returnedQty: r.returnedQty || 0,
           returnedFreeQty: r.returnedFreeQty || 0
         })),
-        cashHandover: parseFloat(cashHandover) || 0,
-        notes: notes.trim() || undefined,
-        cashOnly
+        cashHandover: 0
       };
 
-      const result = await LorryService.settleLorry(selectedLorryId, cashOnly ? { ...payload, returns: [] } : payload);
-      setSuccessMessage(
-        result.cashOnly
-          ? `Cash settled for outlet ${selectedLorry?.vehicleNumber}. Gate pass ${activeLoading.loadingNumber} closed; ` +
-            (result.nextLoadingNumber
-              ? `${formatQty(result.carriedUnits || 0)} units stay at the outlet on new gate pass ${result.nextLoadingNumber}.`
-              : 'nothing was left at the outlet.')
-          : `Outlet ${selectedLorry?.vehicleNumber} day settlement completed! Unsold stock credited back to Central Warehouse.`
-      );
+      await LorryService.settleLorry(selectedLorryId, payload);
+      setSuccessMessage(`All stock of ${selectedLorry?.vehicleNumber} went back to main stock.`);
       setCashOnly(true);
 
       // Refresh
@@ -279,13 +264,13 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-600 mb-1">
             <RotateCcw className="w-4 h-4" />
-            <span>Step 4: End-of-Day Reconciliation</span>
+            <span>End of day</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Outlet Day-End Settlement
+            Close the Day
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Take the outlet's cash and close the day. Unsold stock stays at the outlet.
+            Cashiers do this in their own app. Use this page when the office has to do it.
           </p>
         </div>
 
@@ -362,7 +347,7 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
                 className={`text-left p-3 rounded-xl border transition ${cashOnly ? 'bg-emerald-50 border-emerald-400 ring-1 ring-emerald-400' : 'bg-white border-slate-200 hover:border-slate-300'}`}
               >
                 <span className="block text-sm font-bold text-slate-900">Normal day end</span>
-                <span className="block text-xs text-slate-500 mt-0.5">Take the cash. Unsold stock stays at the outlet for tomorrow.</span>
+                <span className="block text-xs text-slate-500 mt-0.5">Count the stock and the cash. Unsold stock stays at the outlet for tomorrow.</span>
               </button>
               <button
                 type="button"
@@ -667,106 +652,18 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
             </div>
           )}
 
-          {/* Cash Handover & Closing Remarks */}
-          <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-2xs p-4 sm:p-6 space-y-4">
-            <h3 className="text-xs sm:text-sm font-bold text-slate-900 uppercase tracking-wider">
-              Cash Handover & Audit Confirmation
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 sm:gap-4">
-              <div>
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                  Total Cash Collections
-                </label>
-                <div className="px-3.5 py-2.5 bg-slate-100 rounded-xl font-mono font-bold text-slate-800 text-sm">
-                  {formatMoney(activeLoading.cashCollected)}
-                </div>
-                {(() => {
-                  // Only cash collections are inside the cash figure; a cheque bill's own cheque is not a debt payment
-                  const cashDues = (activeLoading.routeCollections || []).filter((p: any) => p.paymentMethod === 'CASH' && !p.billCheque);
-                  return cashDues.length > 0 ? (
-                    <p className="text-[10px] text-emerald-700 font-medium mt-1">
-                      Incl. {cashDues.length} cash debt payment(s) ({formatMoney(cashDues.reduce((s, p) => s + (p.amount || 0), 0))})
-                    </p>
-                  ) : null;
-                })()}
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5 text-rose-600">
-                  Less: Outlet Expenses
-                </label>
-                <div className="px-3.5 py-2.5 bg-rose-50 border border-rose-200/60 rounded-xl font-mono font-bold text-rose-700 text-sm">
-                  -{formatMoney(totalRouteExpenses)}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5 text-blue-600">
-                  Net Expected Handover
-                </label>
-                <div className="px-3.5 py-2.5 bg-blue-50 border border-blue-200/60 rounded-xl font-mono font-bold text-blue-700 text-sm">
-                  {formatMoney(netExpectedCash)}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                  Manager Handover Cash *
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={cashHandover}
-                  onChange={(e) => setCashHandover(e.target.value)}
-                  placeholder="0.00"
-                  required
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 font-mono font-bold text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
+          {cashOnly && (
+            <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-2xs p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <p className="text-sm text-slate-600">Next, count the stock and the cash. Differences go to “Needs Attention”.</p>
+              <button type="submit" className="min-h-[48px] px-6 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl transition cursor-pointer shrink-0">Count and close the day</button>
             </div>
-
-            <div>
-              <div
-                className={`px-3.5 py-2.5 rounded-xl font-mono font-bold text-sm ${cashDifference < 0
-                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                    : cashDifference > 0
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : 'bg-slate-100 text-slate-800'
-                  }`}
-              >
-                {cashDifference < 0
-                  ? `Cash Shortage: -${formatMoney(Math.abs(cashDifference))}`
-                  : cashDifference > 0
-                    ? `Cash Excess: +${formatMoney(cashDifference)}`
-                    : `Exact Cash Handover (${formatMoney(0)} Discrepancy)`}
-              </div>
+          )}
+          {!cashOnly && (
+            <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-2xs p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <p className="text-sm text-slate-600">{totalDiscrepancy > 0 ? 'The count does not match. Use “Normal day end” first.' : 'If there are sales today, close the day first. Then send the stock back.'}</p>
+              <button type="submit" disabled={submitting} className="min-h-[48px] px-6 bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold rounded-xl transition cursor-pointer shrink-0 disabled:opacity-50">{submitting ? 'Saving…' : 'Send all stock back'}</button>
             </div>
-
-            <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1">
-                Settlement Notes & Office Manager Sign-off
-              </label>
-              <input
-                type="text"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="e.g. Cash checked and deposited to safe."
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 flex justify-end">
-              <button
-                type="submit"
-                disabled={submitting}
-                className={`w-full sm:w-auto px-6 py-3 ${cashOnly ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-600 hover:bg-amber-700'} active:scale-[0.99] text-white text-xs font-bold rounded-2xl shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50`}
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>{submitting ? 'Finalizing...' : cashOnly ? 'Close Day & Take Cash' : 'Complete Settlement & Return Stock'}</span>
-              </button>
-            </div>
-          </div>
+          )}
         </form>
       ) : (
         <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-2xs p-8 sm:p-12 text-center space-y-3">
@@ -775,8 +672,9 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
             No Open Stock Found for Outlet {selectedLorry?.vehicleNumber}
           </h3>
           <p className="text-xs text-slate-400 max-w-sm mx-auto">
-            This outlet has not been sent any stock yet, or it is empty and already settled.
+            This outlet has no stock. If it still has cash to hand over, close the day here.
           </p>
+          {selectedLorry && <button type="button" onClick={() => setIsCloseOpen(true)} className="min-h-[44px] px-5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl cursor-pointer">Count and close the day</button>}
         </div>
       )}
 
@@ -887,6 +785,14 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
         </div>
       )}
 
+      {isCloseOpen && selectedLorry && (
+        <DayCloseWizard
+          lorryId={selectedLorry.id}
+          onClose={() => setIsCloseOpen(false)}
+          onDone={() => { setIsCloseOpen(false); loadLorries(); fetchLoading(selectedLorryId); }}
+        />
+      )}
+
       {isReturnOpen && selectedLorry && (
         <OutletReturnModal
           outlet={selectedLorry}
@@ -911,7 +817,7 @@ export const LorrySettlement: React.FC<LorrySettlementProps> = ({ isActive }) =>
           loadLorries();
           if (selectedLorryId) fetchLoading(selectedLorryId);
           setSuccessMessage(
-            `Transfer recorded successfully (Voucher: ${transfer.transferNumber}). Outlet balances updated!`
+            `Transfer ${transfer.transferNumber} sent. The receiving outlet must count the goods before they can be sold there.`
           );
         }}
       />

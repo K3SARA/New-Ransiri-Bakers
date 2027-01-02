@@ -36,6 +36,8 @@ interface ParsedImportRow {
   freeStock: number;
   minStockAlert: number;
   isRawMaterial: boolean;
+  isConsumable: boolean;
+  section: string;
   isExisting: boolean;
   existingProduct?: Product;
   projectedStock: number;
@@ -64,11 +66,12 @@ export const BulkStockImportModal: React.FC<BulkStockImportModalProps> = ({
   // 1. Download Sample CSV Template
   const handleDownloadTemplate = () => {
     const csvContent =
-      'SKU,Name,Category,Unit,CostPrice,SellingPrice,StockQuantity,FreeStock,MinStockAlert,IsRawMaterial\r\n' +
-      'BRD-001,White Sandwich Bread 450g,Bakery,Loaf,140.00,180.00,50,5,15,false\r\n' +
-      'BUN-002,Spicy Fish Bun,Pastry,Pcs,65.00,90.00,100,0,20,false\r\n' +
-      'CAK-003,Butter Cake 500g,Cakes,Box,350.00,450.00,30,0,10,false\r\n' +
-      'RAW-004,Sugar 50kg,Raw Materials,Bag,6000.00,0.00,10,0,5,true\r\n';
+      'SKU,Name,Category,Unit,CostPrice,SellingPrice,StockQuantity,FreeStock,MinStockAlert,IsRawMaterial,NeverSold,Section\r\n' +
+      'BRD-001,White Sandwich Bread 450g,Bakery,Loaf,140.00,180.00,50,5,15,false,false,Production\r\n' +
+      'BUN-002,Spicy Fish Bun,Pastry,Pcs,65.00,90.00,100,0,20,false,false,Production\r\n' +
+      'CAK-003,Butter Cake 500g,Cakes,Box,350.00,450.00,30,0,10,false,false,Production\r\n' +
+      'RAW-004,Sugar 50kg,Raw Materials,Bag,6000.00,0.00,10,0,5,true,false,Production\r\n' +
+      'CLN-005,Vim Bottle 500ml,Supplies,Unit,420.00,0.00,12,0,3,false,true,Cleaning\r\n';
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -178,6 +181,8 @@ export const BulkStockImportModal: React.FC<BulkStockImportModalProps> = ({
       const freeIdx = getColIndex(['freestock', 'freequantity', 'freeqty', 'bonus', 'free_stock']);
       const minAlertIdx = getColIndex(['minstockalert', 'minstock', 'reorderlevel', 'alert', 'min_stock_alert']);
       const isRawIdx = getColIndex(['israwmaterial', 'rawmaterial', 'raw', 'is_raw_material']);
+      const neverSoldIdx = getColIndex(['neversold', 'consumable', 'isconsumable', 'never_sold']);
+      const sectionIdx = getColIndex(['section', 'department']);
 
       if (nameIdx === -1 && skuIdx === -1) {
         alert('Could not find a "Name" or "SKU" column in your CSV. Please ensure your CSV has a header row.');
@@ -208,7 +213,7 @@ export const BulkStockImportModal: React.FC<BulkStockImportModalProps> = ({
         const quantity = qtyIdx >= 0 && row[qtyIdx] ? parseFloat(row[qtyIdx].replace(/[^0-9.-]/g, '')) || 0 : 0;
         const freeStock = freeIdx >= 0 && row[freeIdx] ? parseFloat(row[freeIdx].replace(/[^0-9.-]/g, '')) || 0 : 0;
         const minAlert = minAlertIdx >= 0 && row[minAlertIdx] ? parseInt(row[minAlertIdx].replace(/[^0-9-]/g, ''), 10) || 10 : 10;
-        const isRawMaterial = isRawIdx >= 0 && row[isRawIdx] ? ['true', 'yes', '1', 'raw'].includes(row[isRawIdx].trim().toLowerCase()) : false;
+        const yes = (i: number) => (i >= 0 && row[i]?.trim() ? ['true', 'yes', '1', 'raw'].includes(row[i].trim().toLowerCase()) : undefined);
 
         // Check matching product
         const matched = (rawSku ? skuMap.get(rawSku.toLowerCase()) : undefined) || (rawName ? nameMap.get(rawName.toLowerCase()) : undefined);
@@ -237,7 +242,9 @@ export const BulkStockImportModal: React.FC<BulkStockImportModalProps> = ({
           quantity,
           freeStock,
           minStockAlert: minAlert,
-          isRawMaterial: Boolean(isRawMaterial ?? matched?.isRawMaterial ?? false),
+          isRawMaterial: Boolean(yes(isRawIdx) ?? matched?.isRawMaterial),
+          isConsumable: Boolean(yes(neverSoldIdx) ?? matched?.isConsumable),
+          section: (sectionIdx >= 0 && row[sectionIdx]?.trim()) || matched?.section || '',
           isExisting: Boolean(matched),
           existingProduct: matched,
           projectedStock: Math.max(0, projectedStock),
@@ -300,7 +307,9 @@ export const BulkStockImportModal: React.FC<BulkStockImportModalProps> = ({
           quantity: r.quantity,
           freeStock: r.freeStock,
           minStockAlert: r.minStockAlert,
-          isRawMaterial: r.isRawMaterial
+          isRawMaterial: r.isRawMaterial,
+          isConsumable: r.isConsumable,
+          section: r.section
         }))
       };
 

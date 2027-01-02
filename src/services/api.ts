@@ -37,6 +37,9 @@ import {
   SettlementSummary,
   PaymentsReceivedReport
 } from '../types';
+import type {
+  ControlMe, ControlRules, StockIssue, Shift, ClosePrepare, CloseCheck, CloseResult, DailySummaryData, Problem, StaffAction, Role
+} from '../types/controls';
 
 // Dynamic API URL:
 // 1. Custom configured server URL in localStorage
@@ -72,6 +75,20 @@ const api = axios.create({
   }
 });
 
+const TOKEN_KEY = 'distributor_auth_token';
+export const authToken = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
+  clear: () => localStorage.removeItem(TOKEN_KEY)
+};
+
+// Every request shows who is logged in
+api.interceptors.request.use((config) => {
+  const token = authToken.get();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
 // Prevent Android WebView / HTTP caches from serving stale GET stock/order responses
 api.interceptors.request.use((config) => {
   if ((config.method || 'get').toLowerCase() === 'get') {
@@ -99,7 +116,13 @@ api.interceptors.response.use(
     }
     return response;
   },
-  (error) => Promise.reject(error)
+  (error) => {
+    // Login ended (expired, password changed or blocked): back to the login page. Unsent bills stay on the device.
+    if (error?.response?.status === 401 && error.response.data?.code === 'LOGIN' && authToken.get()) {
+      window.dispatchEvent(new Event('app:auth-expired'));
+    }
+    return Promise.reject(error);
+  }
 );
 
 export const ProductService = {
@@ -134,7 +157,7 @@ export const LorryService = {
   update: (id: string, data: Partial<Lorry>) =>
     api.put<Lorry>(`/lorries/${id}`, data).then(r => r.data),
   loadMorningStock: (id: string, payload: { items: { productId: string; quantity: number; freeQuantity?: number }[]; notes?: string }) =>
-    api.post<LorryLoading>(`/lorries/${id}/load`, payload).then(r => r.data),
+    api.post<StockIssue>(`/lorries/${id}/load`, payload).then(r => r.data),
   returnStock: (id: string, payload: { items: { productId: string; quantity: number; freeQuantity?: number }[]; condition: 'GOOD' | 'SPOILED'; notes?: string }) =>
     api.post<{ returnedUnits: number; condition: 'GOOD' | 'SPOILED'; vehicleNumber: string }>(`/lorries/${id}/return`, payload).then(r => r.data),
   unloadStock: (id: string, payload: { items: { productId: string; quantity: number; freeQuantity?: number }[]; notes?: string }) =>
@@ -429,11 +452,9 @@ export const ManufacturingService = {
   createProductionRun: (data: {
     recipeId: string;
     targetQuantity: number;
-    actualQuantity?: number;
     overheadCost?: number;
     producedBy?: string;
     notes?: string;
-    completeImmediately?: boolean;
   }) => api.post<ProductionRun>('/manufacturing/production-runs', data).then(r => r.data),
   completeProductionRun: (id: string, data?: { actualQuantity?: number; overheadCost?: number; notes?: string }) =>
     api.post<ProductionRun>(`/manufacturing/production-runs/${id}/complete`, data || {}).then(r => r.data),
@@ -445,14 +466,16 @@ export const ManufacturingService = {
 
 export const AuthService = {
   login: (credentials: { username: string; password: string }) =>
-    api.post<{ user: User }>('/auth/login', credentials).then(r => r.data),
+    api.post<{ user: User; token: string; mustChangePassword?: boolean }>('/auth/login', credentials).then(r => r.data),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api.post<{ token: string }>('/auth/change-password', { currentPassword, newPassword }).then(r => { authToken.set(r.data.token); }),
   getUsers: () =>
     api.get<User[]>('/users').then(r => r.data),
   createUser: (data: {
     username: string;
     password: string;
     fullName: string;
-    role?: 'ADMIN' | 'REP';
+    role?: Role;
     phone?: string;
     lorryId?: string;
     monthlyTarget?: number;
@@ -506,9 +529,9 @@ export const HrService = {
   // Attendance
   getAttendance: (params?: { date?: string; startDate?: string; endDate?: string; employeeId?: string; department?: string }) =>
     api.get<{ date: string; attendances: any[]; summary: any } | Attendance[]>('/hr/attendance', { params }).then(r => r.data),
-  saveAttendance: (data: { employeeId: string; date: string; status: string; checkInTime?: string; checkOutTime?: string; otHours?: number; notes?: string }) =>
+  saveAttendance: (data: { employeeId: string; date: string; status: string; checkInTime?: string; checkOutTime?: string; otHours?: number; workedHours?: number; notes?: string }) =>
     api.post<Attendance>('/hr/attendance', data).then(r => r.data),
-  bulkAttendance: (data: { records: Array<{ employeeId: string; status: string; otHours?: number; notes?: string }>; date: string }) =>
+  bulkAttendance: (data: { records: Array<{ employeeId: string; status: string; checkInTime?: string; checkOutTime?: string; otHours?: number; notes?: string }>; date: string }) =>
     api.post<{ success: boolean; count: number }>('/hr/attendance/bulk', data).then(r => r.data),
 
   // Salary Advances
@@ -559,7 +582,37 @@ export const HrService = {
 };
 
 
-// In-app assistant (admins only), built into the server: no AI service.
+/** Issue notes, shifts, day close, problems and staff actions. */
+export const ControlService = {
+  me: () => api.get<ControlMe>('/controls/me').then(r => r.data),
+  rules: () => api.get<ControlRules>('/controls/rules').then(r => r.data),
+  saveRules: (rules: Partial<ControlRules>) => api.put<ControlRules>('/controls/rules', rules).then(r => r.data),
+  issues: (status: 'OPEN' | 'DONE') => api.get<StockIssue[]>('/controls/issues', { params: { status } }).then(r => r.data),
+  issueToSection: (payload: { section: string; items: { productId: string; quantity: number }[]; notes?: string }) =>
+    api.post<StockIssue>('/controls/issues', payload).then(r => r.data),
+  receive: (id: string, payload: { counts: { itemId: string; quantity: number }[]; note?: string }) =>
+    api.post<{ status: string; matched: boolean }>(`/controls/issues/${id}/receive`, payload).then(r => r.data),
+  cancelIssue: (id: string) => api.post(`/controls/issues/${id}/cancel`).then(r => r.data),
+  startShift: (payload: { openingCash?: number; reason?: string; startedAt?: string; clientRef?: string }) =>
+    api.post<Shift>('/controls/shifts/start', payload).then(r => r.data),
+  endShift: () => api.post<Shift>('/controls/shifts/end').then(r => r.data),
+  endShiftFor: (id: string, endedAt: string) => api.post<Shift>(`/controls/shifts/${id}/end`, { endedAt }).then(r => r.data),
+  shifts: (from: string, to: string) => api.get<Shift[]>('/controls/shifts', { params: { from, to } }).then(r => r.data),
+  prepareClose: (lorryId?: string) => api.get<ClosePrepare>('/controls/closes/prepare', { params: { lorryId } }).then(r => r.data),
+  checkClose: (payload: any) => api.post<CloseCheck>('/controls/closes', { ...payload, check: true }).then(r => r.data),
+  saveClose: (payload: any) => api.post<CloseResult>('/controls/closes', payload).then(r => r.data),
+  daily: (date: string) => api.get<DailySummaryData>('/controls/daily', { params: { date } }).then(r => r.data),
+  problems: (status: 'OPEN' | 'CLOSED') => api.get<Problem[]>('/controls/problems', { params: { status } }).then(r => r.data),
+  resolve: (id: string, payload: { action: string; note: string; staffAction?: { type: string; employeeId: string; amount?: number; reason: string } }) =>
+    api.post<Problem>(`/controls/problems/${id}/resolve`, payload).then(r => r.data),
+  staffActions: () => api.get<StaffAction[]>('/controls/staff-actions').then(r => r.data),
+  addStaffAction: (payload: { type: string; employeeId: string; amount?: number; reason: string }) =>
+    api.post<StaffAction>('/controls/staff-actions', payload).then(r => r.data),
+  decideStaffAction: (id: string, approve: boolean) =>
+    api.post<StaffAction>(`/controls/staff-actions/${id}/decide`, { approve }).then(r => r.data)
+};
+
+// In-app assistant (owner and managers), built into the server: no AI service.
 export type AssistantMessage = { role: 'user' | 'assistant'; content: string; suggestions?: string[] };
 export const AssistantService = {
   chat: (userId: string, messages: AssistantMessage[]) =>

@@ -308,3 +308,8 @@
 }
 
 
+
+/* Full-screen windows must not pick up the gap their page puts between its parts */
+.fixed.inset-0 {
+  margin: 0 !important;
+}

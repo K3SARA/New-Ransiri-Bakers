@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { X, Check, Layers, Package, Sparkles } from 'lucide-react';
+import { X, Check, Layers, Package, SprayCan } from 'lucide-react';
 import { Product } from '../types';
-import { ProductService } from '../services/api';
+import { ControlService, ProductService } from '../services/api';
 import { useCurrency } from '../context/CurrencyContext';
-import { isGramUnit, isKgUnit } from '../utils/weightUnits';
+import { isGramUnit } from '../utils/weightUnits';
 
 interface ProductModalProps {
   product: Product | null;
@@ -11,6 +11,7 @@ interface ProductModalProps {
   onClose: () => void;
   onSaved: () => void;
   defaultIsRawMaterial?: boolean;
+  defaultIsConsumable?: boolean;
 }
 
 export const ProductModal: React.FC<ProductModalProps> = ({
@@ -18,7 +19,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   isOpen,
   onClose,
   onSaved,
-  defaultIsRawMaterial = false
+  defaultIsRawMaterial = false,
+  defaultIsConsumable = false
 }) => {
   const { currencyConfig } = useCurrency();
   const [formData, setFormData] = useState({
@@ -34,8 +36,13 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     freeRatioBuy: '0',
     freeRatioGet: '0',
     discountPercent: '0',
-    isRawMaterial: false
+    isRawMaterial: false,
+    isConsumable: false,
+    section: ''
   });
+  const [sections, setSections] = useState<string[]>([]);
+  useEffect(() => { if (isOpen) ControlService.rules().then(r => setSections(r.sections)).catch(() => undefined); }, [isOpen]);
+  const kind = formData.isConsumable ? 'SUPPLY' : formData.isRawMaterial ? 'RAW' : 'SALE';
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -54,14 +61,16 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         freeRatioBuy: (product.freeRatioBuy || 0).toString(),
         freeRatioGet: (product.freeRatioGet || 0).toString(),
         discountPercent: (product.discountPercent || 0).toString(),
-        isRawMaterial: Boolean(product.isRawMaterial)
+        isRawMaterial: Boolean(product.isRawMaterial),
+        isConsumable: Boolean(product.isConsumable),
+        section: product.section || ''
       });
     } else {
       setFormData({
         sku: '',
         name: '',
-        category: defaultIsRawMaterial ? 'Raw Materials' : 'Beverages',
-        unit: defaultIsRawMaterial ? 'g' : 'Case',
+        category: defaultIsConsumable ? 'Supplies' : defaultIsRawMaterial ? 'Raw Materials' : 'Bakery',
+        unit: defaultIsConsumable ? 'Unit' : defaultIsRawMaterial ? 'g' : 'Unit',
         unitPrice: '',
         costPrice: '',
         currentStock: '0',
@@ -70,11 +79,13 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         freeRatioBuy: '0',
         freeRatioGet: '0',
         discountPercent: '0',
-        isRawMaterial: defaultIsRawMaterial
+        isRawMaterial: defaultIsRawMaterial || defaultIsConsumable,
+        isConsumable: defaultIsConsumable,
+        section: ''
       });
     }
     setError(null);
-  }, [product, isOpen, defaultIsRawMaterial]);
+  }, [product, isOpen, defaultIsRawMaterial, defaultIsConsumable]);
 
   if (!isOpen) return null;
 
@@ -108,7 +119,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         freeRatioBuy: formData.isRawMaterial ? 0 : (parseInt(formData.freeRatioBuy, 10) || 0),
         freeRatioGet: formData.isRawMaterial ? 0 : (parseInt(formData.freeRatioGet, 10) || 0),
         discountPercent: formData.isRawMaterial ? 0 : Math.min(100, Math.max(0, parseFloat(formData.discountPercent) || 0)),
-        isRawMaterial: formData.isRawMaterial
+        isRawMaterial: formData.isRawMaterial,
+        isConsumable: formData.isConsumable,
+        section: formData.section
       };
 
       if (product) {
@@ -131,14 +144,10 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         <div className="px-5 sm:px-7 py-4 sm:py-5 border-b border-slate-100 flex items-center justify-between shrink-0">
           <div>
             <h3 className="text-base sm:text-lg font-semibold text-slate-900">
-              {product 
-                ? (formData.isRawMaterial ? 'Edit Raw Material' : 'Edit Product Details')
-                : (formData.isRawMaterial ? 'Add Raw Material / Component' : 'Add Finished Good Item')}
+              {product ? 'Edit item' : 'Add an item'}
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              {formData.isRawMaterial 
-                ? 'Manufacturing ingredient or packaging component (no selling price)' 
-                : 'Sellable product for sales bills and outlets'}
+              {{ SALE: 'Sold at the outlets.', RAW: 'Used in recipes. It has no selling price.', SUPPLY: 'Used up in the business, like cleaning items. It is a cost and can never be sold.' }[kind]}
             </p>
           </div>
           <button
@@ -156,66 +165,58 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         )}
 
         <form onSubmit={handleSubmit} className="p-5 sm:p-7 space-y-4 overflow-y-auto">
-          {/* Item Classification Segmented Control */}
-          <div>
-            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
-              Item Classification
-            </label>
-            <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-2xl border border-slate-200/60">
+          {/* What kind of item */}
+          <div role="radiogroup" aria-label="Kind of item" className="grid grid-cols-3 gap-2">
+            {([['SALE', 'For sale', Package], ['RAW', 'Ingredient', Layers], ['SUPPLY', 'Supplies, never sold', SprayCan]] as const).map(([id, label, Icon]) => (
               <button
+                key={id}
                 type="button"
+                role="radio"
+                aria-checked={kind === id}
                 onClick={() => {
+                  if (id === kind) return;
+                  const standard = ['Beverages', 'Bakery', 'Raw Materials', 'Supplies', ''];
                   setFormData(prev => ({
                     ...prev,
-                    isRawMaterial: false,
-                    category: prev.category === 'Raw Materials' ? 'Beverages' : prev.category,
-                    unit: ['g', 'ml'].includes(prev.unit) ? 'Case' : prev.unit
+                    isRawMaterial: id !== 'SALE',
+                    isConsumable: id === 'SUPPLY',
+                    category: standard.includes(prev.category) ? { SALE: 'Bakery', RAW: 'Raw Materials', SUPPLY: 'Supplies' }[id] : prev.category,
+                    unit: product ? prev.unit : { SALE: 'Unit', RAW: 'g', SUPPLY: 'Unit' }[id],
+                    unitPrice: id === 'SALE' ? prev.unitPrice : ''
                   }));
                 }}
-                className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                  !formData.isRawMaterial
-                    ? 'bg-white text-blue-600 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
+                className={`p-3 rounded-xl border text-sm font-bold transition flex flex-col items-center gap-1.5 cursor-pointer ${kind === id ? 'bg-blue-50 border-blue-600 ring-1 ring-blue-600 text-blue-800' : 'bg-white border-slate-300 text-slate-700 hover:border-slate-400'}`}
               >
-                <Package className="w-3.5 h-3.5" />
-                <span>Finished Good (Sellable)</span>
+                <Icon className="w-5 h-5" />
+                <span className="text-center leading-tight">{label}</span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setFormData(prev => ({
-                    ...prev,
-                    isRawMaterial: true,
-                    category: prev.category === 'Beverages' ? 'Raw Materials' : prev.category,
-                    unit: prev.unit === 'Case' ? 'Kg' : prev.unit,
-                    unitPrice: ''
-                  }));
-                }}
-                className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                  formData.isRawMaterial
-                    ? 'bg-purple-600 text-white shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>Raw Material (Manufacturing)</span>
-              </button>
-            </div>
+            ))}
           </div>
+
+          {/* Section */}
+          {sections.length > 0 && (
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1.5">Section</span>
+              <div className="flex flex-wrap gap-2">
+                {[...new Set([...sections, formData.section].filter(Boolean))].map(s => (
+                  <button key={s} type="button" aria-pressed={formData.section === s} onClick={() => setFormData({ ...formData, section: formData.section === s ? '' : s })}
+                    className={`min-h-[36px] px-3.5 rounded-full border text-sm font-semibold cursor-pointer ${formData.section === s ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:border-slate-400'}`}>{s}</button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3.5">
             <div>
               <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                SKU / Material Code *
+                Code (SKU) *
               </label>
               <input
                 type="text"
                 required
                 value={formData.sku}
                 onChange={e => setFormData({ ...formData, sku: e.target.value.toUpperCase() })}
-                placeholder={formData.isRawMaterial ? 'e.g. RAW-SUG-01' : 'e.g. BEV-003'}
+                placeholder={{ SALE: 'e.g. BUN-002', RAW: 'e.g. RAW-001', SUPPLY: 'e.g. CLN-001' }[kind]}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
               />
             </div>
@@ -227,7 +228,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 type="text"
                 value={formData.category}
                 onChange={e => setFormData({ ...formData, category: e.target.value })}
-                placeholder={formData.isRawMaterial ? 'e.g. Raw Materials / Ingredients' : 'e.g. Beverages'}
+                placeholder={{ SALE: 'e.g. Bakery', RAW: 'e.g. Raw Materials', SUPPLY: 'e.g. Supplies' }[kind]}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
               />
             </div>
@@ -235,14 +236,14 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
           <div>
             <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1">
-              {formData.isRawMaterial ? 'Raw Material / Component Name *' : 'Product Description / Name *'}
+              Name *
             </label>
             <input
               type="text"
               required
               value={formData.name}
               onChange={e => setFormData({ ...formData, name: e.target.value })}
-              placeholder={formData.isRawMaterial ? 'e.g. Refined Cane Sugar' : 'e.g. Premium Cold Brew Coffee'}
+              placeholder={{ SALE: 'e.g. Fish Bun', RAW: 'e.g. Sugar', SUPPLY: 'e.g. Vim Bottle 500ml' }[kind]}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
             />
           </div>
@@ -343,7 +344,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 )}
 
                 <span className="text-[10px] text-slate-400 mt-1 block">
-                  Acquisition cost per {formData.unit} (used to compute recipe batch costs)
+                  What you pay for one {formData.unit}.
                 </span>
               </div>
             ) : (
@@ -379,27 +380,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             )}
           </div>
 
-          {/* Raw Material Info Banner */}
-          {formData.isRawMaterial && (
-            <div className="p-3 bg-purple-50 border border-purple-100 rounded-2xl flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
-              <div>
-                <p className="text-xs font-bold text-purple-900">
-                  No Selling Price Required
-                </p>
-                <p className="text-[11px] text-purple-700 mt-0.5 leading-relaxed">
-                  Raw materials are used for recipe formulation in manufacturing runs. They are deducted from inventory during batch production and are excluded from retail billing.
-                </p>
-              </div>
-            </div>
-          )}
-
           <div className="grid grid-cols-2 gap-4 pt-1">
             {!product && (
               <>
                 <div>
                   <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                    Starting Paid Stock ({formData.unit})
+                    Stock now ({formData.unit})
                   </label>
                   <input
                     type="number"
@@ -434,7 +420,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                     </div>
                   )}
                 </div>
-                <div>
+                <div className={kind === 'SALE' ? '' : 'hidden'}>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-bold uppercase tracking-wider text-emerald-700 block">
                       Free Issue Stock
@@ -456,7 +442,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             )}
             <div className="col-span-2">
               <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                Low Stock Alert Threshold ({formData.unit})
+                Warn me when stock is below ({formData.unit})
               </label>
               <input
                 type="number"
@@ -580,8 +566,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               {loading 
                 ? 'Saving...' 
                 : (product 
-                    ? (formData.isRawMaterial ? 'Update Raw Material' : 'Save Product') 
-                    : (formData.isRawMaterial ? 'Add Raw Material' : 'Add Product')
+                    ? 'Save' 
+                    : 'Add item'
                   )}
             </button>
           </div>

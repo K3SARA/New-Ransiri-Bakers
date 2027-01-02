@@ -27,6 +27,8 @@ model Product {
   discountPercent Float  @default(0) // Default line discount % auto-applied when billed
   isRawMaterial Boolean  @default(false) // Raw materials / packaging vs finished goods
   isFilling     Boolean  @default(false) // Bakery filling made from raw materials, used in BOM recipes
+  isConsumable  Boolean  @default(false) // Cost-only item (e.g. cleaning supplies): issued to a section, never sold
+  section       String? // Section it belongs to, e.g. Production, Cleaning
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -425,6 +427,8 @@ model ProductionRun {
   totalProductionCost  Float               @default(0.0)
   unitCost             Float               @default(0.0)
   producedBy           String?             // Shift / Operator / Supervisor
+  materialsIssued      Boolean             @default(false) // Ingredients already left main stock on an issue note
+  reportedQuantity     Int?                // Output reported by staff while it waits for approval
   notes                String?
   startDate            DateTime            @default(now())
   completedAt          DateTime?
@@ -454,7 +458,7 @@ model User {
   username         String   @unique
   password         String
   fullName         String
-  role             String   @default("REP") // "ADMIN" | "REP"
+  role             String   @default("REP") // "ADMIN" (owner) | "MANAGER" | "STORE" (store / production) | "REP" (outlet cashier)
   phone            String?
   lorryId          String?
   lorry            Lorry?   @relation(fields: [lorryId], references: [id])
@@ -538,6 +542,7 @@ model Attendance {
   checkInTime  String?   // e.g. "08:00"
   checkOutTime String?   // e.g. "17:30"
   otHours      Float     @default(0.0)
+  workedHours  Float     @default(0.0) // From app shifts
   notes        String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -643,4 +648,178 @@ model LorryTransferItem {
 model AppSetting {
   key   String @id
   value String
+}
+
+
+// --------------------------------------------------------
+// 13. CONTROLS: ISSUE NOTES, SHIFTS, DAY CLOSE, PROBLEMS, STAFF ACTIONS
+// Names are copied onto the records, so history still reads right after a rename or delete.
+// --------------------------------------------------------
+model StockIssue {
+  id             String    @id @default(uuid())
+  issueNumber    String    @unique // e.g. "ISS-20270102-001"
+  kind           String // OUTLET, TRANSFER (outlet to outlet), PRODUCTION, SECTION
+  status         String    @default("WAITING") // WAITING (to be counted), RECEIVED, BLOCKED (needs a manager), CANCELLED
+  destName       String
+  sourceName     String    @default("Main Stock")
+  lorryId        String?
+  fromLorryId    String?
+  section        String?
+  runId          String?
+  transferId     String?
+  notes          String?
+  issuedById     String?
+  issuedByName   String?
+  issuedAt       DateTime  @default(now())
+  receivedById   String?
+  receivedByName String?
+  receivedNote   String?
+  receivedAt     DateTime?
+
+  items StockIssueItem[]
+
+  @@index([status])
+  @@index([lorryId])
+}
+
+model StockIssueItem {
+  id              String     @id @default(uuid())
+  issueId         String
+  issue           StockIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  productId       String
+  productName     String
+  unit            String
+  issuedQty       Float
+  issuedFreeQty   Float      @default(0)
+  receivedQty     Float?
+  receivedFreeQty Float?
+  unitCost        Float      @default(0)
+}
+
+model Shift {
+  id          String    @id @default(uuid())
+  clientRef   String? // Hidden id from the phone, so an offline start is saved once
+  userId      String
+  userName    String
+  employeeId  String?
+  lorryId     String?
+  lorryName   String?
+  status      String    @default("OPEN") // OPEN, CLOSED
+  startedAt   DateTime  @default(now())
+  endedAt     DateTime?
+  minutes     Int       @default(0)
+  openingCash Float     @default(0)
+  dayCloseId  String?
+  endedByName String?
+
+  @@index([userId, status])
+  @@index([lorryId, startedAt])
+}
+
+model DayClose {
+  id              String   @id @default(uuid())
+  closeNumber     String   @unique // e.g. "DAY-20270102-001"
+  lorryId         String
+  lorryName       String
+  loadingId       String
+  loadingNumber   String
+  closedById      String?
+  closedByName    String?
+  startedAt       DateTime
+  closedAt        DateTime @default(now())
+  bills           Int      @default(0)
+  totalSales      Float    @default(0)
+  creditSales     Float    @default(0)
+  chequeSales     Float    @default(0)
+  openingCash     Float    @default(0)
+  cashSales       Float    @default(0)
+  cashCollections Float    @default(0)
+  cashExpenses    Float    @default(0)
+  expectedCash    Float    @default(0) // opening + sales + collections - expenses
+  countedCash     Float    @default(0)
+  cashHandover    Float    @default(0) // given to the owner / manager
+  cashLeft        Float    @default(0) // stays in the drawer for the next shift
+  cashDifference  Float    @default(0)
+  cashReason      String?
+  notes           String?
+
+  items DayCloseItem[]
+
+  @@index([lorryId, closedAt])
+}
+
+model DayCloseItem {
+  id             String   @id @default(uuid())
+  closeId        String
+  close          DayClose @relation(fields: [closeId], references: [id], onDelete: Cascade)
+  productId      String
+  productName    String
+  unit           String
+  unitPrice      Float    @default(0)
+  openingQty     Float    @default(0)
+  addedQty       Float    @default(0)
+  transferInQty  Float    @default(0)
+  transferOutQty Float    @default(0)
+  soldQty        Float    @default(0)
+  freeQty        Float    @default(0)
+  returnedQty    Float    @default(0)
+  expectedQty    Float    @default(0)
+  countedQty     Float    @default(0)
+  difference     Float    @default(0)
+  reason         String?
+}
+
+// A mismatch waiting for, or closed by, a manager. It never changes stock or cash by itself.
+model Problem {
+  id             String    @id @default(uuid())
+  problemNumber  String    @unique // e.g. "PRB-20270102-001"
+  kind           String // DELIVERY, OUTPUT, STOCK, CASH
+  status         String    @default("OPEN") // OPEN, CLOSED
+  title          String
+  place          String    @default("")
+  lorryId        String?
+  productId      String?
+  productName    String?
+  unit           String?
+  quantity       Float     @default(0) // minus = missing, plus = extra
+  amount         Float     @default(0) // selling value, or cash (minus = missing)
+  lossCost       Float     @default(0) // cost written off when it was closed as lost
+  issueId        String?
+  runId          String?
+  closeId        String?
+  userId         String?
+  userName       String?
+  staffReason    String?
+  resolution     String?
+  managerNote    String?
+  orderId        String?
+  resolvedById   String?
+  resolvedByName String?
+  createdAt      DateTime  @default(now())
+  resolvedAt     DateTime?
+
+  @@index([status])
+  @@index([lorryId, productId])
+}
+
+// A warning or salary deduction. Payroll only takes approved deductions.
+model StaffAction {
+  id            String    @id @default(uuid())
+  actionNumber  String    @unique // e.g. "ACT-20270102-001"
+  employeeId    String
+  employeeName  String
+  type          String // WARNING, DEDUCTION
+  amount        Float     @default(0)
+  reason        String
+  problemId     String?
+  status        String    @default("WAITING") // WAITING, APPROVED, REJECTED, APPLIED (taken from a payslip)
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  decidedById   String?
+  decidedByName String?
+  decidedAt     DateTime?
+  payrollId     String?
+
+  @@index([employeeId, status])
 }

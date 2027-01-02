@@ -4,7 +4,10 @@ import {
   LayoutDashboard,
   Store,
   Receipt,
-  RotateCcw
+  PackageCheck,
+  ChefHat,
+  Boxes,
+  AlertTriangle
 } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { Dashboard } from './pages/Dashboard';
@@ -23,6 +26,13 @@ import { Settings } from './pages/Settings';
 import { Cheques } from './pages/Cheques';
 import { Manufacturing } from './pages/Manufacturing';
 import { HrPayroll } from './pages/HrPayroll';
+import { Batches } from './pages/Batches';
+import { Deliveries } from './pages/Deliveries';
+import { NeedsAttention } from './pages/NeedsAttention';
+import { DailySummary } from './pages/DailySummary';
+import { ChangePasswordModal } from './components/controls/ChangePasswordModal';
+import { ControlMe } from './types/controls';
+import { useLiveRefresh } from './hooks/useLiveRefresh';
 import { Login } from './pages/Login';
 import { RepMobilePortal } from './pages/RepMobilePortal';
 import { InvoiceModal } from './components/InvoiceModal';
@@ -30,7 +40,7 @@ import { BillEditModal } from './components/BillEditModal';
 import { AssistantChat } from './components/AssistantChat';
 import { CurrencyProvider, useCurrency, CURRENCIES } from './context/CurrencyContext';
 import { Order, User } from './types';
-import { OrderService } from './services/api';
+import { ControlService, OrderService, authToken } from './services/api';
 import ransiriLogo from './assets/new-ransiri-logo.png';
 import { useIdleLogout, isSessionExpired, markActivity, clearActivity } from './hooks/useIdleLogout';
 
@@ -39,9 +49,15 @@ export const AppContent: React.FC = () => {
     try {
       const saved = localStorage.getItem('distributor_auth_user');
       const parsed: User | null = saved ? JSON.parse(saved) : null;
+      if (parsed && !authToken.get()) {
+        // Saved by an older version of the app: log in once again
+        localStorage.removeItem('distributor_auth_user');
+        return null;
+      }
       if (parsed && parsed.role !== 'REP' && isSessionExpired()) {
         // Admin idle for 30+ minutes since last use (app was closed or in the background)
         localStorage.removeItem('distributor_auth_user');
+        authToken.clear();
         clearActivity();
         return null;
       }
@@ -51,7 +67,20 @@ export const AppContent: React.FC = () => {
     }
   });
 
-  const [currentTab, setCurrentTab] = useState<string>('dashboard');
+  const [currentTab, setCurrentTab] = useState<string>(() => (currentUser?.role === 'STORE' ? 'batches' : 'dashboard'));
+  const isBoss = currentUser?.role === 'ADMIN' || currentUser?.role === 'MANAGER';
+  const isStore = currentUser?.role === 'STORE';
+
+  // Live counts for the menu: problems to decide, deliveries waiting
+  const [counts, setCounts] = useState<ControlMe | null>(null);
+  const loadCounts = () => {
+    if (isBoss || isStore) ControlService.me().then(setCounts).catch(() => undefined);
+  };
+  useEffect(() => { setCounts(null); loadCounts(); }, [currentUser?.id]);
+  useLiveRefresh(loadCounts, { pollInterval: 30000 });
+
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [mustChange, setMustChange] = useState(() => localStorage.getItem('must_change_password') === '1');
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState<boolean>(false);
   const [activeInvoiceOrder, setActiveInvoiceOrder] = useState<Order | null>(null);
 
@@ -102,12 +131,21 @@ export const AppContent: React.FC = () => {
 
   const handleLogout = () => {
     localStorage.removeItem('distributor_auth_user');
+    authToken.clear();
     clearActivity();
+    setChangingPassword(false);
     setCurrentUser(null);
   };
+  // The server no longer accepts this login (password changed, login blocked, or too old)
+  useEffect(() => {
+    window.addEventListener('app:auth-expired', handleLogout);
+    return () => window.removeEventListener('app:auth-expired', handleLogout);
+  }, []);
 
   const handleLoginSuccess = (user: User) => {
     markActivity();
+    setMustChange(localStorage.getItem('must_change_password') === '1');
+    setCurrentTab(user.role === 'STORE' ? 'batches' : 'dashboard');
     setCurrentUser(user);
   };
 
@@ -139,11 +177,17 @@ export const AppContent: React.FC = () => {
     return <RepMobilePortal user={currentUser} onLogout={handleLogout} />;
   }
 
-  const bottomNavItems = [
+  const bottomNavItems = isStore ? [
+    { id: 'batches', label: 'Production', icon: ChefHat },
+    { id: 'deliveries', label: 'Deliveries', icon: PackageCheck, count: counts?.deliveries },
+    { id: 'lorry-loading', label: 'Send', icon: Store },
+    { id: 'inventory', label: 'Stock', icon: Boxes },
+    { id: 'menu', label: 'Menu', icon: Menu }
+  ] : [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'problems', label: 'Attention', icon: AlertTriangle, count: (counts?.problems || 0) + (counts?.actions || 0) },
     { id: 'lorry-loading', label: 'Send', icon: Store },
     { id: 'bill-entry', label: 'Bills', icon: Receipt },
-    { id: 'lorry-settlement', label: 'Settle', icon: RotateCcw },
     { id: 'menu', label: 'Menu', icon: Menu }
   ];
 
@@ -165,6 +209,8 @@ export const AppContent: React.FC = () => {
         onClose={() => setIsMobileDrawerOpen(false)}
         currentUser={currentUser}
         onLogout={handleLogout}
+        onChangePassword={() => setChangingPassword(true)}
+        counts={counts}
         isDesktopHidden={isSidebarHidden}
         onToggleDesktop={toggleSidebar}
       />
@@ -203,6 +249,43 @@ export const AppContent: React.FC = () => {
 
         {/* Dynamic Page Views with bottom padding for mobile bar */}
         <div className="flex-1 overflow-y-auto pb-16 md:pb-0">
+          {mustChange && (
+            <div className="px-4 py-3 bg-amber-100 border-b border-amber-200 flex flex-wrap items-center justify-between gap-3 text-sm text-amber-950">
+              <span>You are still using the first password. Anyone can guess it, so please change it.</span>
+              <button type="button" onClick={() => setChangingPassword(true)} className="min-h-[40px] px-4 bg-amber-900 text-white font-bold rounded-xl cursor-pointer">Change password</button>
+            </div>
+          )}
+          {isBoss && !!counts?.problems && !['problems', 'daily-summary'].includes(currentTab) && (
+            <button type="button" onClick={() => setCurrentTab('problems')} className="w-full text-left px-4 py-3 bg-rose-50 border-b border-rose-200 text-sm font-bold text-rose-900 hover:bg-rose-100 cursor-pointer">
+              {counts.problems === 1 ? '1 problem needs' : `${counts.problems} problems need`} your decision. Open the list
+            </button>
+          )}
+
+          <div className={currentTab === 'batches' ? '' : 'hidden'}>
+            <Batches isActive={currentTab === 'batches'} user={currentUser} />
+          </div>
+          <div className={currentTab === 'deliveries' ? '' : 'hidden'}>
+            <Deliveries isActive={currentTab === 'deliveries'} user={currentUser} onOpenProblems={() => setCurrentTab('problems')} />
+          </div>
+          <div className={currentTab === 'lorry-loading' ? '' : 'hidden'}>
+            <LorryLoading isActive={currentTab === 'lorry-loading'} user={currentUser} />
+          </div>
+          <div className={currentTab === 'inventory' ? '' : 'hidden'}>
+            <Inventory
+              isActive={currentTab === 'inventory'}
+              readOnly={isStore}
+              onNavigateToSuppliers={isBoss ? () => setCurrentTab('suppliers') : undefined}
+            />
+          </div>
+
+          {isBoss && <>
+          <div className={currentTab === 'problems' ? '' : 'hidden'}>
+            <NeedsAttention isActive={currentTab === 'problems'} user={currentUser} />
+          </div>
+          <div className={currentTab === 'daily-summary' ? '' : 'hidden'}>
+            <DailySummary isActive={currentTab === 'daily-summary'} onOpenProblems={() => setCurrentTab('problems')} />
+          </div>
+
           <div className={currentTab === 'dashboard' ? '' : 'hidden'}>
             <Dashboard
               isActive={currentTab === 'dashboard'}
@@ -215,23 +298,12 @@ export const AppContent: React.FC = () => {
             />
           </div>
 
-          <div className={currentTab === 'inventory' ? '' : 'hidden'}>
-            <Inventory
-              isActive={currentTab === 'inventory'}
-              onNavigateToSuppliers={() => setCurrentTab('suppliers')}
-            />
-          </div>
-
           <div className={currentTab === 'suppliers' ? '' : 'hidden'}>
             <Suppliers isActive={currentTab === 'suppliers'} />
           </div>
 
           <div className={currentTab === 'manufacturing' ? '' : 'hidden'}>
             <Manufacturing isActive={currentTab === 'manufacturing'} />
-          </div>
-
-          <div className={currentTab === 'lorry-loading' ? '' : 'hidden'}>
-            <LorryLoading isActive={currentTab === 'lorry-loading'} />
           </div>
 
           <div className={currentTab === 'bill-entry' ? '' : 'hidden'}>
@@ -276,7 +348,7 @@ export const AppContent: React.FC = () => {
             <Reports
               isActive={currentTab === 'reports'}
               onViewInvoice={viewInvoice}
-              onEditBill={currentUser.role === 'ADMIN' ? openBillEditor : undefined}
+              onEditBill={openBillEditor}
             />
           </div>
 
@@ -293,8 +365,9 @@ export const AppContent: React.FC = () => {
           </div>
 
           <div className={currentTab === 'settings' ? '' : 'hidden'}>
-            <Settings isActive={currentTab === 'settings'} />
+            <Settings isActive={currentTab === 'settings'} isOwner={currentUser.role === 'ADMIN'} currentUserId={currentUser.id} />
           </div>
+          </>}
         </div>
 
         {/* Mobile Bottom Navigation Bar (md:hidden) */}
@@ -312,7 +385,10 @@ export const AppContent: React.FC = () => {
                     : 'text-slate-500 hover:text-slate-900 font-medium'
                 }`}
               >
-                <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
+                <span className="relative">
+                  <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
+                  {!!(item as { count?: number }).count && <span className="absolute -top-1.5 -right-2.5 min-w-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold text-center">{(item as { count?: number }).count}</span>}
+                </span>
                 <span className="text-[11px] font-semibold mt-0.5 tracking-tight">{item.label}</span>
               </button>
             );
@@ -325,7 +401,7 @@ export const AppContent: React.FC = () => {
         order={activeInvoiceOrder}
         onClose={() => setActiveInvoiceOrder(null)}
         onEdit={
-          currentUser.role === 'ADMIN' && activeInvoiceOrder
+          isBoss && activeInvoiceOrder
             ? () => openBillEditor(activeInvoiceOrder.id)
             : undefined
         }
@@ -342,7 +418,13 @@ export const AppContent: React.FC = () => {
           }}
         />
       )}
-      {currentUser.role === 'ADMIN' && <AssistantChat userId={currentUser.id} />}
+      {isBoss && <AssistantChat userId={currentUser.id} />}
+      {changingPassword && (
+        <ChangePasswordModal
+          onClose={() => setChangingPassword(false)}
+          onDone={() => { localStorage.removeItem('must_change_password'); setMustChange(false); setChangingPassword(false); }}
+        />
+      )}
       {idleWarning}
     </div>
   );

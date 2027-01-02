@@ -125,6 +125,8 @@ export interface Product {
   discountPercent?: number; // Default line discount % auto-applied in billing
   isRawMaterial?: boolean;
   isFilling?: boolean;
+  isConsumable?: boolean; // Cost-only item (cleaning supplies): issued to a section, never sold
+  section?: string | null;
   supplierId?: string | null;
   supplier?: Supplier | null;
   createdAt: string;
@@ -411,7 +413,7 @@ export interface StockMovement {
   id: string;
   productId: string;
   product: Product;
-  type: 'INBOUND' | 'LORRY_LOAD' | 'LORRY_RETURN' | 'OUTBOUND' | 'ADJUSTMENT' | 'RETURN' | 'DAMAGE_RETURN';
+  type: 'INBOUND' | 'LORRY_LOAD' | 'LORRY_RETURN' | 'OUTBOUND' | 'ADJUSTMENT' | 'RETURN' | 'DAMAGE_RETURN' | 'LORRY_TRANSFER' | 'ISSUE_CORRECTION' | 'SECTION_ISSUE' | 'OUTLET_LOSS' | 'OUTLET_FOUND';
   quantity: number;
   isFreeIssue?: boolean;
   referenceId?: string | null;
@@ -569,7 +571,7 @@ export interface ProfitAndLossReport {
     overheadExpenses: number;
   };
   expensesByCategory: Array<{
-    category: ExpenseCategory;
+    category: ExpenseCategory | 'CONSUMABLES' | 'STOCK_LOSSES';
     amount: number;
     count: number;
   }>;
@@ -656,7 +658,8 @@ export interface ProductionRun {
   recipe?: Recipe;
   targetQuantity: number;
   actualQuantity: number;
-  status: 'DRAFT' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  status: 'DRAFT' | 'WAITING_MATERIALS' | 'MATERIALS_BLOCKED' | 'IN_PROGRESS' | 'OUTPUT_BLOCKED' | 'COMPLETED' | 'CANCELLED';
+  reportedQuantity?: number | null;
   totalRawMaterialCost: number;
   overheadCost: number;
   totalProductionCost: number;
@@ -782,7 +785,7 @@ export interface User {
   id: string;
   username: string;
   fullName: string;
-  role: 'ADMIN' | 'REP';
+  role: 'ADMIN' | 'MANAGER' | 'STORE' | 'REP';
   phone?: string | null;
   lorryId?: string | null;
   lorry?: {

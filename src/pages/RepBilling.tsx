@@ -27,10 +27,11 @@ import {
   Wallet,
   AlertTriangle,
   WifiOff,
-  CloudUpload
+  CloudUpload,
+  Clock
 } from 'lucide-react';
 import { Customer, Product, Lorry, Order, User, Expense, CustomerPayment, CustomerBilledProduct, BilledProductSourceOrder } from '../types';
-import { CustomerService, LorryService, ProductService, OrderService, ExpenseService } from '../services/api';
+import { ControlService, CustomerService, LorryService, ProductService, OrderService, ExpenseService } from '../services/api';
 import {
   OfflineCache,
   OfflineQueue,
@@ -91,6 +92,8 @@ interface RepBillingProps {
   user?: User;
   onLogout?: () => void;
   isActive?: boolean;
+  onOpenShift?: () => void;
+  shiftBadge?: number;
 }
 
 export const RepBilling: React.FC<RepBillingProps> = ({
@@ -99,7 +102,9 @@ export const RepBilling: React.FC<RepBillingProps> = ({
   initialLorryId,
   user,
   isActive,
-  onLogout
+  onLogout,
+  onOpenShift,
+  shiftBadge = 0
 }) => {
   const { formatMoney } = useCurrency();
 
@@ -566,7 +571,8 @@ export const RepBilling: React.FC<RepBillingProps> = ({
         sendLorryBill: (lId, payload) => LorryService.enterDriverBill(lId, payload),
         sendOrder: (payload) => OrderService.create(payload),
         sendPayment: (cId, payload) => CustomerService.recordPayment(cId, payload),
-        sendExpense: (payload) => ExpenseService.create(payload)
+        sendExpense: (payload) => ExpenseService.create(payload),
+        sendShiftStart: (payload) => ControlService.startShift(payload)
       });
       setPendingSyncCount(res.remainingCount);
       if (res.syncedCount > 0) {
@@ -4444,7 +4450,21 @@ export const RepBilling: React.FC<RepBillingProps> = ({
 
       {/* PERSISTENT BOTTOM NAVIGATION DOCK (BILLS, COLLECTIONS, EXPENSES) */}
       <nav ref={bottomNavRef} className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-2 sm:px-3 py-2 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] print:hidden">
-        <div className="max-w-lg mx-auto grid grid-cols-3 gap-1.5 sm:gap-2">
+        <div className={`max-w-lg mx-auto grid ${onOpenShift ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5 sm:gap-2`}>
+          {onOpenShift && (
+            <button
+              type="button"
+              onClick={onOpenShift}
+              className="order-last flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white border border-slate-800 transition shadow-2xs active:scale-95 cursor-pointer"
+              title="Count deliveries, close the day, end your shift"
+            >
+              <div className="flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                {shiftBadge > 0 && <span className="bg-amber-400 text-amber-950 text-[10px] font-bold px-1.5 rounded-full">{shiftBadge}</span>}
+              </div>
+              <span className="text-[10px] font-bold tracking-tight mt-0.5">Shift</span>
+            </button>
+          )}
           {/* 2. Finished Bills History */}
           <button
             type="button"

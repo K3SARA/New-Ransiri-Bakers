@@ -6,7 +6,7 @@ import {
   Eye,
   EyeOff
 } from 'lucide-react';
-import { AuthService } from '../services/api';
+import { AuthService, authToken } from '../services/api';
 import { User } from '../types';
 import loginBg from '../assets/login-bg.jpg';
 import jcoLogo from '../assets/jco-logo.png';
@@ -44,13 +44,17 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
         password: password.trim()
       });
 
-      const user = response.user;
+      if (!response.token) throw new Error('old server');
+      authToken.set(response.token);
+      const user: User = response.user;
+      if (response.mustChangePassword) localStorage.setItem('must_change_password', '1');
+      else localStorage.removeItem('must_change_password');
       localStorage.setItem('distributor_auth_user', JSON.stringify(user));
       onLoginSuccess(user);
     } catch (err: any) {
       console.error('Login failure:', err);
       setErrorMessage(
-        err.response?.data?.error || 'Invalid credentials. Please verify username and password.'
+        err.response?.data?.error || 'Cannot reach the server. Check the internet connection and try again.'
       );
     } finally {
       setLoading(false);

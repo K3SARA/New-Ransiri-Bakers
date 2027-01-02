@@ -5,6 +5,9 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { prisma } from './prisma';
 import { registerAssistantRoutes } from './assistant';
+import { registerAuth, checkPassword, hashPassword, makeToken, loginBlocked, noteLogin, protectPasswords, cleanRole, sessionUser, isManagement } from './auth';
+import { controlTablesFor } from './controlsSchema';
+import { registerControls, assertOutletClear, createIssue, mergeRows, controlCosts, dueDeductions, exportControls, importControls, wipeControls } from './controls';
 
 // The business runs on Sri Lanka time. Hosted servers (Railway) run on UTC, which put "today",
 // "this month" and day-by-day report rows 5h30m out. Pin the clock unless TZ is set explicitly.
@@ -123,6 +126,11 @@ async function ensureSchemaUpgrades() {
     ['OrderReturn', 'attributedRepId', 'TEXT', 'TEXT'],
     ['Order', 'clientRef', 'TEXT', 'TEXT'],
     ['Lorry', 'address', 'TEXT', 'TEXT'],
+    ['Product', 'isConsumable', 'BOOLEAN NOT NULL DEFAULT false', 'BOOLEAN NOT NULL DEFAULT false'],
+    ['Product', 'section', 'TEXT', 'TEXT'],
+    ['ProductionRun', 'materialsIssued', 'BOOLEAN NOT NULL DEFAULT false', 'BOOLEAN NOT NULL DEFAULT false'],
+    ['ProductionRun', 'reportedQuantity', 'INTEGER', 'INTEGER'],
+    ['Attendance', 'workedHours', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0'],
     ['LorryLoadingItem', 'carriedInQty', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0'],
     ['LorryLoadingItem', 'carriedInFreeQty', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0'],
     ['LorryLoadingItem', 'carriedOutQty', 'REAL NOT NULL DEFAULT 0', 'DOUBLE PRECISION NOT NULL DEFAULT 0'],
@@ -176,6 +184,13 @@ async function ensureSchemaUpgrades() {
   } catch (err) {
     console.error('[Schema Upgrade] AppSetting table check failed:', err);
   }
+  for (const sql of controlTablesFor(isSqlite)) {
+    try {
+      await prisma.$executeRawUnsafe(sql);
+    } catch (err) {
+      console.error('[Schema Upgrade] Control table check failed:', err);
+    }
+  }
   for (const [name, table, column] of indexes) {
     try {
       await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "${name}" ON "${table}"("${column}")`);
@@ -202,6 +217,12 @@ app.use((req, _res, next) => {
 // Health check
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+registerAuth(app, prisma);
+registerControls(app, {
+  prisma, roundQty, roundMoney, parseQty, assertQtyAllowed, localYmd, nextGatePassNumber, roundQtyNoise,
+  computeLoadingTotals, syncLoadingTotals, settleCashOnly, walkInCustomer, saveAttendance, clientMoment
 });
 
 // System Settings Helper & Defaults
@@ -427,6 +448,9 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
 
     const cleanUsername = String(username).trim();
     const cleanPassword = String(password).trim();
+    if (loginBlocked(req, cleanUsername)) {
+      return res.status(429).json({ error: 'Too many wrong passwords. Please wait 10 minutes and try again.' });
+    }
 
     const user = await prisma.user.findFirst({
       where: {
@@ -442,11 +466,15 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
       }
     });
 
-    if (!user || user.password !== cleanPassword) {
+    if (!user || !checkPassword(cleanPassword, user.password)) {
+      noteLogin(req, cleanUsername, false);
       return res.status(401).json({ error: 'Invalid username or password' });
     }
+    noteLogin(req, cleanUsername, true);
 
     return res.json({
+      token: await makeToken(prisma, user),
+      mustChangePassword: cleanPassword === 'admin123',
       user: {
         id: user.id,
         username: user.username,
@@ -545,9 +573,9 @@ app.post('/api/users', async (req: Request, res: Response) => {
     const user = await prisma.user.create({
       data: {
         username: String(username).trim(),
-        password: String(password).trim(),
+        password: hashPassword(String(password).trim()),
         fullName: String(fullName).trim(),
-        role: role === 'ADMIN' ? 'ADMIN' : 'REP',
+        role: cleanRole(role),
         phone: phone ? String(phone).trim() : null,
         lorryId: lorryId || null,
         status: 'ACTIVE',
@@ -574,6 +602,13 @@ app.post('/api/users', async (req: Request, res: Response) => {
   }
 });
 
+async function assertNotLastOwner(id: string) {
+  const u = await prisma.user.findUnique({ where: { id }, select: { role: true } });
+  if (u?.role !== 'ADMIN') return;
+  const others = await prisma.user.count({ where: { role: 'ADMIN', status: 'ACTIVE', id: { not: id } } });
+  if (!others) throw new Error('This is the only owner login, so it has to stay active.');
+}
+
 // Update user / edit username / reset password / update sales targets
 app.put('/api/users/:id', async (req: Request, res: Response) => {
   try {
@@ -597,9 +632,11 @@ app.put('/api/users/:id', async (req: Request, res: Response) => {
       }
       data.username = cleanUsername;
     }
-    if (password) data.password = String(password).trim();
+    if (password) data.password = hashPassword(String(password).trim());
     if (fullName) data.fullName = String(fullName).trim();
-    if (role) data.role = role === 'ADMIN' ? 'ADMIN' : 'REP';
+    // The shop must never be left without an owner login
+    if ((role && cleanRole(role) !== 'ADMIN') || (status && status !== 'ACTIVE')) await assertNotLastOwner(id);
+    if (role) data.role = cleanRole(role);
     if (phone !== undefined) data.phone = phone ? String(phone).trim() : null;
     if (lorryId !== undefined) data.lorryId = lorryId || null;
     if (status) data.status = status;
@@ -635,6 +672,7 @@ app.delete('/api/users/:id', async (req: Request, res: Response) => {
     if (!user) {
       return res.json({ success: true, message: 'User already removed or does not exist' });
     }
+    await assertNotLastOwner(id);
 
     try {
       await prisma.user.delete({ where: { id } });
@@ -871,7 +909,8 @@ app.get('/api/backup/export', async (_req: Request, res: Response) => {
       },
       data: {
         settings,
-        users,
+        // Scrambled passwords, so logins still work after a restore
+        users: users.map(({ password, ...u }) => ({ ...u, passwordHash: password })),
         suppliers,
         products,
         routes,
@@ -888,7 +927,8 @@ app.get('/api/backup/export', async (_req: Request, res: Response) => {
         employees,
         attendances,
         salaryAdvances,
-        payrolls
+        payrolls,
+        controls: await exportControls()
       }
     };
 
@@ -939,6 +979,7 @@ app.post('/api/backup/import', async (req: Request, res: Response) => {
     }
 
     console.log('[Backup Restore] Purging existing local tables before restoring cloud snapshot...');
+    await wipeControls();
     // Clean existing tables in reverse foreign-key dependency order to prevent duplicate code collisions
     await prisma.billPaymentAllocation.deleteMany();
     await prisma.customerPayment.deleteMany();
@@ -1039,7 +1080,7 @@ app.post('/api/backup/import', async (req: Request, res: Response) => {
         data: {
           id: u.id,
           username: uname,
-          password: u.password || 'password123',
+          password: u.passwordHash || u.password || 'password123',
           fullName: u.fullName || uname,
           role: u.role || 'REP',
           phone: u.phone || null,
@@ -1128,6 +1169,8 @@ app.post('/api/backup/import', async (req: Request, res: Response) => {
           discountPercent: Math.min(100, Math.max(0, Number(p.discountPercent) || 0)),
           isRawMaterial: Boolean(p.isRawMaterial),
           isFilling: Boolean(p.isFilling),
+          isConsumable: Boolean(p.isConsumable),
+          section: p.section || null,
           supplierId
         }
       });
@@ -1488,6 +1531,8 @@ app.post('/api/backup/import', async (req: Request, res: Response) => {
           totalProductionCost: Number(pr.totalProductionCost) || 0,
           unitCost: Number(pr.unitCost) || 0,
           producedBy: pr.producedBy || null,
+          materialsIssued: Boolean(pr.materialsIssued),
+          reportedQuantity: pr.reportedQuantity ?? null,
           notes: pr.notes || null,
           startDate: pr.startDate ? new Date(pr.startDate) : new Date(),
           completedAt: pr.completedAt ? new Date(pr.completedAt) : null
@@ -1571,6 +1616,7 @@ app.post('/api/backup/import', async (req: Request, res: Response) => {
             checkInTime: att.checkInTime || null,
             checkOutTime: att.checkOutTime || null,
             otHours: Number(att.otHours) || 0,
+            workedHours: Number(att.workedHours) || 0,
             notes: att.notes || null
           }
         });
@@ -1599,7 +1645,6 @@ app.post('/api/backup/import', async (req: Request, res: Response) => {
             reason: adv.reason || null,
             paymentMethod: adv.paymentMethod || 'CASH',
             status: adv.status || 'PENDING',
-            payrollId: adv.payrollId || null,
             notes: adv.notes || null
           }
         });
@@ -1652,6 +1697,14 @@ app.post('/api/backup/import', async (req: Request, res: Response) => {
       }
     }
 
+    // Advances were saved before the payslips they belong to, so they are linked now
+    const payrollIds = new Set((await prisma.payroll.findMany({ select: { id: true } })).map(p => p.id));
+    for (const adv of salaryAdvances) {
+      if (adv.payrollId && payrollIds.has(adv.payrollId)) await prisma.salaryAdvance.updateMany({ where: { id: adv.id }, data: { payrollId: adv.payrollId } });
+    }
+
+    await importControls(data.controls);
+    await protectPasswords(prisma);
     console.log('[Backup Restore] Snapshot restored successfully!');
 
     return res.json({
@@ -1685,6 +1738,7 @@ app.post('/api/backup/import', async (req: Request, res: Response) => {
 // Purge all demo/transactional data and retain only default admin account
 app.post('/api/database/wipe-all', async (_req: Request, res: Response) => {
   try {
+    await wipeControls();
     await prisma.billPaymentAllocation.deleteMany();
     await prisma.customerPayment.deleteMany();
     await prisma.orderReturn.deleteMany();
@@ -1715,7 +1769,7 @@ app.post('/api/database/wipe-all', async (_req: Request, res: Response) => {
     await prisma.user.create({
       data: {
         username: 'admin',
-        password: 'admin123',
+        password: hashPassword('admin123'),
         fullName: 'Administrator',
         role: 'ADMIN'
       }
@@ -1778,7 +1832,7 @@ app.get('/api/products', async (req: Request, res: Response) => {
 // Create product
 app.post('/api/products', async (req: Request, res: Response) => {
   try {
-    const { sku, name, category, unit, unitPrice, costPrice, currentStock, freeStock, minStockAlert, freeRatioBuy, freeRatioGet, discountPercent, isRawMaterial, isFilling } = req.body;
+    const { sku, name, category, unit, unitPrice, costPrice, currentStock, freeStock, minStockAlert, freeRatioBuy, freeRatioGet, discountPercent, isRawMaterial, isFilling, isConsumable, section } = req.body;
 
     if (!sku || !name) {
       return res.status(400).json({ error: 'SKU and Name are required.' });
@@ -1786,7 +1840,8 @@ app.post('/api/products', async (req: Request, res: Response) => {
 
     // Fillings are internal stock (never sold), so they are always treated like raw materials
     const isFill = Boolean(isFilling);
-    const isRaw = Boolean(isRawMaterial) || isFill;
+    const isCost = Boolean(isConsumable) && !isFill; // cost-only items (cleaning supplies): never sold
+    const isRaw = Boolean(isRawMaterial) || isFill || isCost;
 
     if (!isRaw && (unitPrice === undefined || unitPrice === null || unitPrice === '')) {
       return res.status(400).json({ error: 'Selling Unit Price is required for finished goods.' });
@@ -1799,7 +1854,7 @@ app.post('/api/products', async (req: Request, res: Response) => {
       data: {
         sku: sku.trim().toUpperCase(),
         name: name.trim(),
-        category: category?.trim() || (isRaw ? 'Raw Materials' : 'General'),
+        category: category?.trim() || (isCost ? 'Cleaning & Supplies' : isRaw ? 'Raw Materials' : 'General'),
         unit: unit?.trim() || (isRaw ? 'Kg' : 'Unit'),
         unitPrice: isRaw ? (unitPrice ? parseFloat(unitPrice) : 0) : parseFloat(unitPrice),
         costPrice: parseFloat(costPrice || 0),
@@ -1810,7 +1865,9 @@ app.post('/api/products', async (req: Request, res: Response) => {
         freeRatioGet: isRaw ? 0 : (freeRatioGet ? parseInt(freeRatioGet, 10) : 0),
         discountPercent: isRaw ? 0 : clampDiscountPercent(discountPercent),
         isRawMaterial: isRaw,
-        isFilling: isFill
+        isFilling: isFill,
+        isConsumable: isCost,
+        section: section?.trim() || null
       }
     });
 
@@ -1848,9 +1905,10 @@ app.post('/api/products', async (req: Request, res: Response) => {
 app.put('/api/products/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { sku, name, category, unit, unitPrice, costPrice, freeStock, minStockAlert, freeRatioBuy, freeRatioGet, discountPercent, isRawMaterial, isFilling } = req.body;
+    const { sku, name, category, unit, unitPrice, costPrice, freeStock, minStockAlert, freeRatioBuy, freeRatioGet, discountPercent, isRawMaterial, isFilling, isConsumable, section } = req.body;
+    const isCost = isConsumable !== undefined ? Boolean(isConsumable) && !isFilling : undefined;
     const isFill = isFilling !== undefined ? Boolean(isFilling) : undefined;
-    const isRaw = isFill ? true : (isRawMaterial !== undefined ? Boolean(isRawMaterial) : undefined);
+    const isRaw = isFill || isCost ? true : (isRawMaterial !== undefined ? Boolean(isRawMaterial) : undefined);
 
     const updated = await prisma.product.update({
       where: { id },
@@ -1867,7 +1925,9 @@ app.put('/api/products/:id', async (req: Request, res: Response) => {
         freeRatioGet: isRaw ? 0 : (freeRatioGet !== undefined ? parseInt(freeRatioGet, 10) : undefined),
         discountPercent: isRaw ? 0 : (discountPercent !== undefined ? clampDiscountPercent(discountPercent) : undefined),
         isRawMaterial: isRaw,
-        isFilling: isFill
+        isFilling: isFill,
+        isConsumable: isCost,
+        section: section !== undefined ? section?.trim() || null : undefined
       }
     });
 
@@ -1973,7 +2033,8 @@ app.post('/api/products/bulk-import', async (req: Request, res: Response) => {
         const freeQty = Math.round((parseFloat(item.freeStock ?? 0) || 0) * 10000) / 10000;
         const costPrice = parseFloat(item.costPrice ?? 0);
         const unitPrice = parseFloat(item.unitPrice ?? item.sellingPrice ?? 0);
-        const isRaw = Boolean(item.isRawMaterial);
+        const isCost = Boolean(item.isConsumable);
+        const isRaw = Boolean(item.isRawMaterial) || isCost;
 
         if (existing) {
           // UPDATE EXISTING PRODUCT
@@ -1998,6 +2059,11 @@ app.post('/api/products/bulk-import', async (req: Request, res: Response) => {
           if (item.unit && String(item.unit).trim()) updateData.unit = String(item.unit).trim();
           if (item.minStockAlert !== undefined && !isNaN(parseInt(item.minStockAlert, 10))) {
             updateData.minStockAlert = parseInt(item.minStockAlert, 10);
+          }
+          if (String(item.section || '').trim()) updateData.section = String(item.section).trim();
+          if (item.isConsumable !== undefined && !existing.isFilling) {
+            updateData.isConsumable = isCost;
+            if (isCost) Object.assign(updateData, { isRawMaterial: true, unitPrice: 0 });
           }
 
           const updated = await tx.product.update({
@@ -2054,7 +2120,9 @@ app.post('/api/products/bulk-import', async (req: Request, res: Response) => {
               currentStock: initialStock,
               freeStock: initialFree,
               minStockAlert: item.minStockAlert ? parseInt(item.minStockAlert, 10) : 10,
-              isRawMaterial: isRaw
+              isRawMaterial: isRaw,
+              isConsumable: isCost,
+              section: String(item.section || '').trim() || null
             }
           });
 
@@ -2664,154 +2732,8 @@ app.put('/api/lorries/:id', async (req: Request, res: Response) => {
 // ========================================================
 // 3. MORNING LORRY LOADING (WAREHOUSE -> LORRY TRANSFER)
 // ========================================================
-// Every morning, items are loaded from warehouse into the lorry.
-// Warehouse stock is reduced immediately.
-app.post('/api/lorries/:id/load', async (req: Request, res: Response) => {
-  const { id: lorryId } = req.params;
-  const { items, notes } = req.body;
-  // items: [{ productId: string, quantity: number }]
-
-  if (!Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({ error: 'At least one item is required for sending stock to an outlet.' });
-  }
-
-  try {
-    const loadingSession = await prisma.$transaction(async (tx) => {
-      const lorry = await tx.lorry.findUniqueOrThrow({
-        where: { id: lorryId },
-        include: { route: true }
-      });
-
-      // One gate pass per trip: if the lorry already has an open gate pass (not settled yet),
-      // this loading is added to it as a top-up instead of opening a new sheet.
-      let openLoading = await tx.lorryLoading.findFirst({
-        where: { lorryId, status: { in: ['LOADED', 'IN_TRANSIT'] } },
-        orderBy: { date: 'desc' },
-        include: { items: true }
-      });
-      // A sheet left open from before the lorry's last settlement is stale (that settlement already
-      // emptied the lorry), so it is not topped up; a new gate pass is opened instead.
-      if (openLoading) {
-        const lastSettled = await tx.lorryLoading.findFirst({
-          where: { lorryId, status: 'SETTLED', date: { gt: openLoading.date } }, select: { id: true }
-        });
-        if (lastSettled) openLoading = null;
-      }
-
-      // Check warehouse stock availability (the same product may be on more than one row)
-      const wanted = new Map<string, { qty: number; freeQty: number }>();
-      for (const item of items) {
-        const qty = parseQty(item.quantity);
-        const freeQty = parseQty(item.freeQuantity);
-        if (qty <= 0 && freeQty <= 0) continue;
-        const w = wanted.get(item.productId) || { qty: 0, freeQty: 0 };
-        w.qty = roundQty(w.qty + qty);
-        w.freeQty = roundQty(w.freeQty + freeQty);
-        wanted.set(item.productId, w);
-      }
-      if (wanted.size === 0) throw new Error('Enter a quantity for at least one item.');
-      for (const [productId, w] of wanted) {
-        const product = await tx.product.findUniqueOrThrow({ where: { id: productId } });
-        assertQtyAllowed(product, w.qty, w.freeQty);
-        if (w.qty > 0 && product.currentStock + QTY_EPS < w.qty) {
-          throw new Error(`Insufficient warehouse regular stock for "${product.name}". Available: ${product.currentStock} ${product.unit}, requested: ${w.qty}`);
-        }
-        if (w.freeQty > 0 && product.freeStock + QTY_EPS < w.freeQty) {
-          throw new Error(`Insufficient warehouse free issue stock for "${product.name}". Available: ${product.freeStock} ${product.unit}, requested: ${w.freeQty}`);
-        }
-      }
-
-      let sheet: { id: string; loadingNumber: string; notes: string | null };
-      if (openLoading) {
-        sheet = openLoading;
-      } else {
-        sheet = await tx.lorryLoading.create({
-          data: {
-            loadingNumber: await nextGatePassNumber(tx),
-            lorryId,
-            routeId: lorry.routeId,
-            status: 'LOADED',
-            notes: notes?.trim() || `Stock sent to ${lorry.vehicleNumber}`
-          }
-        });
-      }
-      const loadingNumber = sheet.loadingNumber;
-      const topUp = !!openLoading;
-
-      let addedUnits = 0;
-      for (const [productId, w] of wanted) {
-        const qty = w.qty;
-        const freeQty = w.freeQty;
-        addedUnits += qty + freeQty;
-
-        // 1. Deduct Warehouse Stock
-        await tx.product.update({
-          where: { id: productId },
-          data: {
-            currentStock: qty > 0 ? { decrement: qty } : undefined,
-            freeStock: freeQty > 0 ? { decrement: freeQty } : undefined
-          }
-        });
-
-        // 2. Record Warehouse Outward Movement (all loads of the trip carry the same gate pass number)
-        const what = topUp ? 'Top-up loaded' : 'Loaded';
-        if (qty > 0) {
-          await tx.stockMovement.create({
-            data: { productId, type: 'LORRY_LOAD', quantity: -qty, isFreeIssue: false, referenceId: loadingNumber,
-              notes: `${what} to ${lorry.vehicleNumber} (${lorry.driverName})` }
-          });
-        }
-        if (freeQty > 0) {
-          await tx.stockMovement.create({
-            data: { productId, type: 'LORRY_LOAD', quantity: -freeQty, isFreeIssue: true, referenceId: loadingNumber,
-              notes: `Free issue stock ${what.toLowerCase()} to ${lorry.vehicleNumber} (${lorry.driverName})` }
-          });
-        }
-
-        // 3. Increment Lorry Floating Stock
-        await tx.lorryStock.upsert({
-          where: { lorryId_productId: { lorryId, productId } },
-          update: { quantity: { increment: qty }, freeQuantity: { increment: freeQty } },
-          create: { lorryId, productId, quantity: qty, freeQuantity: freeQty }
-        });
-
-        // 4. Gate pass line: add to the product's line, or start one
-        const line = openLoading?.items.find(i => i.productId === productId);
-        if (line) {
-          await tx.lorryLoadingItem.update({
-            where: { id: line.id },
-            data: { loadedQty: { increment: qty }, loadedFreeQty: { increment: freeQty } }
-          });
-        } else {
-          await tx.lorryLoadingItem.create({
-            data: { loadingId: sheet.id, productId, loadedQty: qty, loadedFreeQty: freeQty, soldQty: 0, freeQty: 0, returnedQty: 0, returnedFreeQty: 0, discrepancyQty: 0 }
-          });
-        }
-      }
-
-      await roundQtyNoise(tx);
-      const stamp = new Date().toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
-      const updatedSheet = await tx.lorryLoading.update({
-        where: { id: sheet.id },
-        data: {
-          totalLoadedItems: { increment: roundQty(addedUnits) },
-          ...(topUp
-            ? { notes: [sheet.notes, `[Top-up ${stamp}: ${roundQty(addedUnits)} units${notes?.trim() ? ` - ${notes.trim()}` : ''}]`].filter(Boolean).join('\n') }
-            : {})
-        },
-        include: {
-          lorry: { include: { route: true } },
-          items: { include: { product: true } }
-        }
-      });
-      return { ...updatedSheet, toppedUp: topUp, addedUnits: roundQty(addedUnits) };
-    });
-
-    res.status(201).json(loadingSession);
-  } catch (error: any) {
-    res.status(400).json({ error: error.message });
-  }
-});
+// Sending stock (POST /api/lorries/:id/load) is in controls.ts: it makes an issue note, and the goods
+// enter the outlet only after the outlet has counted them.
 
 // Unload (loading correction): items loaded by mistake go from the lorry back to the warehouse and come off
 // the open gate pass, as if they had never been loaded. Only what was loaded on this gate pass and is still
@@ -3028,16 +2950,13 @@ app.post('/api/lorries/transfers', async (req: Request, res: Response) => {
         where: { id: toLorryId },
         include: { route: true }
       });
+      await assertOutletClear(tx, fromLorryId);
+      await assertOutletClear(tx, toLorryId);
+      const issueRows = await mergeRows(tx, items);
 
       // Find active loadings if any
       const fromLoading = await tx.lorryLoading.findFirst({
         where: { lorryId: fromLorryId, status: { in: ['LOADED', 'IN_TRANSIT'] } },
-        orderBy: { date: 'desc' },
-        include: { items: true }
-      });
-
-      const toLoading = await tx.lorryLoading.findFirst({
-        where: { lorryId: toLorryId, status: { in: ['LOADED', 'IN_TRANSIT'] } },
         orderBy: { date: 'desc' },
         include: { items: true }
       });
@@ -3091,9 +3010,9 @@ app.post('/api/lorries/transfers', async (req: Request, res: Response) => {
           fromLorryId,
           toLorryId,
           fromLoadingId: fromLoading?.id || null,
-          toLoadingId: toLoading?.id || null,
+          toLoadingId: null, // set when the other outlet has counted the goods
           notes: notes?.trim() || null,
-          transferredBy: transferredBy?.trim() || 'Admin'
+          transferredBy: transferredBy?.trim() || sessionUser(req).fullName
         }
       });
 
@@ -3127,26 +3046,6 @@ app.post('/api/lorries/transfers', async (req: Request, res: Response) => {
           }
         });
 
-        // 3. Increment destination lorry floating stock
-        await tx.lorryStock.upsert({
-          where: {
-            lorryId_productId: {
-              lorryId: toLorryId,
-              productId: item.productId
-            }
-          },
-          update: {
-            quantity: qty > 0 ? { increment: qty } : undefined,
-            freeQuantity: freeQty > 0 ? { increment: freeQty } : undefined
-          },
-          create: {
-            lorryId: toLorryId,
-            productId: item.productId,
-            quantity: qty,
-            freeQuantity: freeQty
-          }
-        });
-
         // 4. Update source lorry active loading sheet (if exists)
         if (fromLoading) {
           const fromItemLine = fromLoading.items.find(i => i.productId === item.productId);
@@ -3156,37 +3055,6 @@ app.post('/api/lorries/transfers', async (req: Request, res: Response) => {
               data: {
                 transferredOutQty: { increment: qty },
                 transferredOutFreeQty: { increment: freeQty }
-              }
-            });
-          }
-        }
-
-        // 5. Update destination lorry active loading sheet (if exists)
-        if (toLoading) {
-          const toItemLine = toLoading.items.find(i => i.productId === item.productId);
-          if (toItemLine) {
-            await tx.lorryLoadingItem.update({
-              where: { id: toItemLine.id },
-              data: {
-                transferredInQty: { increment: qty },
-                transferredInFreeQty: { increment: freeQty }
-              }
-            });
-          } else {
-            // Product was not loaded in morning dispatch for Lorry B; create item line
-            await tx.lorryLoadingItem.create({
-              data: {
-                loadingId: toLoading.id,
-                productId: item.productId,
-                loadedQty: 0,
-                loadedFreeQty: 0,
-                transferredInQty: qty,
-                transferredInFreeQty: freeQty,
-                soldQty: 0,
-                freeQty: 0,
-                returnedQty: 0,
-                returnedFreeQty: 0,
-                discrepancyQty: 0
               }
             });
           }
@@ -3205,16 +3073,6 @@ app.post('/api/lorries/transfers', async (req: Request, res: Response) => {
               notes: `Transferred ${qty} to ${toLorry.vehicleNumber} ${slipRef}`
             }
           });
-          await tx.stockMovement.create({
-            data: {
-              productId: item.productId,
-              type: 'LORRY_TRANSFER',
-              quantity: qty,
-              isFreeIssue: false,
-              referenceId: transferNumber,
-              notes: `Received ${qty} from ${fromLorry.vehicleNumber} ${slipRef}`
-            }
-          });
         }
         if (freeQty > 0) {
           await tx.stockMovement.create({
@@ -3227,18 +3085,14 @@ app.post('/api/lorries/transfers', async (req: Request, res: Response) => {
               notes: `Free promo stock transferred to ${toLorry.vehicleNumber} ${slipRef}`
             }
           });
-          await tx.stockMovement.create({
-            data: {
-              productId: item.productId,
-              type: 'LORRY_TRANSFER',
-              quantity: freeQty,
-              isFreeIssue: true,
-              referenceId: transferNumber,
-              notes: `Free promo stock received from ${fromLorry.vehicleNumber} ${slipRef}`
-            }
-          });
         }
       }
+
+      // The goods wait on an issue note until the other outlet has counted them
+      await createIssue(tx, sessionUser(req), {
+        kind: 'TRANSFER', destName: toLorry.vehicleNumber, sourceName: fromLorry.vehicleNumber, lorryId: toLorryId, fromLorryId,
+        transferId: transferRecord.id, notes: `${transferNumber}${notes?.trim() ? ` - ${notes.trim()}` : ''}`
+      }, issueRows);
 
       await roundQtyNoise(tx);
       return await tx.lorryTransfer.findUnique({
@@ -3993,7 +3847,7 @@ app.post('/api/lorries/:id/settle', async (req: Request, res: Response) => {
         include: { route: true }
       });
 
-      if (cashOnly) return settleCashOnly(tx, lorry, loadingId, cashHandover, notes);
+      if (cashOnly) throw new Error('Please update the app. The day is now closed with a stock and cash count.');
 
       // Bring sold units / cash / sales up to date from the real bills before reconciling
       await syncLoadingTotals(tx, loadingId);
@@ -4001,6 +3855,15 @@ app.post('/api/lorries/:id/settle', async (req: Request, res: Response) => {
         where: { id: loadingId },
         include: { items: { include: { product: true } } }
       });
+
+      // Sending everything back never hides a gap: sales, cash and differences go through the day close first
+      const spent = await tx.expense.count({ where: { loadingId } });
+      if (loading.totalSalesAmount > 0 || Math.abs(loading.cashCollected) > 0.005 || spent) throw new Error('This outlet has sales or cash that are not closed yet. Close the day first (Normal day end), then send the stock back.');
+      for (const line of loading.items) {
+        const sent = (returns || []).filter((r: any) => r.productId === line.productId).reduce((a: number, r: any) => a + Math.max(0, parseQty(r.returnedQty)) + Math.max(0, parseQty(r.returnedFreeQty)), 0);
+        const gap = roundQty(lineNetLoaded(line) - line.soldQty - (line.freeQty || 0) - (line.returnedQty || 0) - (line.returnedFreeQty || 0) - sent);
+        if (Math.abs(gap) > 0.0005) throw new Error(`The count of ${line.product.name} does not match. Close the day first (Normal day end) and decide on the difference in Needs Attention, then send the stock back.`);
+      }
 
       // Start from what was already returned or thrown away during the day
       let totalReturned = loading.items.reduce((s, i) => s + (i.returnedQty || 0), 0);
@@ -5222,6 +5085,7 @@ app.post('/api/orders', async (req: Request, res: Response) => {
           const totalNeeded = roundQty(qty + freeQty);
 
           if (qty <= 0 && freeQty <= 0) continue;
+          if (product.isConsumable) throw new Error(`"${product.name}" is a cost-only item and cannot be sold.`);
           assertQtyAllowed(product, qty, freeQty);
 
           const availableRegular = product.currentStock;
@@ -5637,14 +5501,12 @@ app.post('/api/orders', async (req: Request, res: Response) => {
 app.put('/api/orders/:id/edit', async (req: Request, res: Response) => {
   const { id } = req.params;
   // paidAtBilling (optional): change how much was paid when the bill was made, i.e. switch Cash / Credit / Partial
-  const { editedByUserId, items, discountAmount, discountPercentage, paperBillNumber, paidAtBilling } = req.body;
+  const { items, discountAmount, discountPercentage, paperBillNumber, paidAtBilling } = req.body;
 
   try {
-    const editor = typeof editedByUserId === 'string' && editedByUserId
-      ? await prisma.user.findUnique({ where: { id: editedByUserId }, select: { id: true, fullName: true, role: true } })
-      : null;
-    if (!editor || editor.role !== 'ADMIN') {
-      return res.status(403).json({ error: 'Only admins can edit bills.' });
+    const editor = sessionUser(req);
+    if (!isManagement(editor)) {
+      return res.status(403).json({ error: 'Only the owner or a manager can edit bills.' });
     }
     if (!Array.isArray(items)) {
       return res.status(400).json({ error: 'Bill items are required.' });
@@ -8119,7 +7981,7 @@ app.get('/api/reports/customer-balances', async (_req: Request, res: Response) =
 async function computeProfitAndLoss(startDate: Date, endDate: Date) {
   {
 
-    const [orders, lorries, periodExpenses] = await Promise.all([
+    const [orders, lorries, enteredExpenses, controlRows] = await Promise.all([
       prisma.order.findMany({
         where: {
           status: { not: 'CANCELLED' },
@@ -8153,8 +8015,11 @@ async function computeProfitAndLoss(startDate: Date, endDate: Date) {
           }
         },
         include: { lorry: true }
-      })
+      }),
+      controlCosts(startDate, endDate)
     ]);
+    // Cost-only items used and stock written off count as costs, next to the expenses typed in
+    const periodExpenses: { category: string; amount: number; date: Date; lorryId: string | null }[] = [...enteredExpenses, ...controlRows];
 
     let grossRevenue = 0;
     let discounts = 0;
@@ -8977,254 +8842,7 @@ app.get('/api/manufacturing/production-runs/:id', async (req: Request, res: Resp
   }
 });
 
-// 8. Create & Execute a Production Run
-app.post('/api/manufacturing/production-runs', async (req: Request, res: Response) => {
-  try {
-    const {
-      recipeId,
-      targetQuantity,
-      actualQuantity,
-      overheadCost,
-      producedBy,
-      notes,
-      completeImmediately = true
-    } = req.body;
-
-    const plannedQty = parseInt(targetQuantity, 10);
-    if (isNaN(plannedQty) || plannedQty <= 0) {
-      return res.status(400).json({ error: 'Valid positive target quantity required.' });
-    }
-
-    const recipe = await prisma.recipe.findUniqueOrThrow({
-      where: { id: recipeId },
-      include: {
-        product: true,
-        items: {
-          include: { componentProduct: true }
-        }
-      }
-    });
-
-    const outputQty = actualQuantity !== undefined ? parseInt(actualQuantity, 10) : plannedQty;
-    const outputYield = recipe.outputYield || 1;
-    const batchMultiplier = outputQty / outputYield;
-
-    // Generate batch number BATCH-YYYYMMDD-XXXX
-    const today = new Date();
-    const dateStr = localYmd(today).replace(/-/g, '');
-    const countToday = await prisma.productionRun.count({
-      where: {
-        createdAt: {
-          gte: new Date(new Date().setHours(0, 0, 0, 0)),
-          lte: new Date(new Date().setHours(23, 59, 59, 999))
-        }
-      }
-    });
-    const batchNumber = `BATCH-${dateStr}-${(countToday + 1).toString().padStart(4, '0')}`;
-
-    // Calculate component quantities and costs
-    let totalRawMaterialCost = 0;
-    const itemsData = recipe.items.map((item) => {
-      const requiredQty = item.quantity * batchMultiplier;
-      const unitCost = item.componentProduct.costPrice || 0;
-      const lineCost = requiredQty * unitCost;
-      totalRawMaterialCost += lineCost;
-
-      return {
-        productId: item.componentProductId,
-        plannedQuantity: requiredQty,
-        actualQuantity: requiredQty,
-        unitCost,
-        lineCost
-      };
-    });
-
-    const additionalOverhead = parseFloat(overheadCost !== undefined ? overheadCost : (recipe.estimatedOverheadCost * batchMultiplier)) || 0;
-    const totalProductionCost = totalRawMaterialCost + additionalOverhead;
-    const unitCost = outputQty > 0 ? (totalProductionCost / outputQty) : 0;
-
-    const runStatus = completeImmediately ? 'COMPLETED' : 'IN_PROGRESS';
-
-    // Execute in transaction
-    const productionRun = await prisma.$transaction(async (tx) => {
-      // Create ProductionRun record
-      const run = await tx.productionRun.create({
-        data: {
-          batchNumber,
-          recipeId,
-          targetQuantity: plannedQty,
-          actualQuantity: completeImmediately ? outputQty : 0,
-          status: runStatus,
-          totalRawMaterialCost,
-          overheadCost: additionalOverhead,
-          totalProductionCost,
-          unitCost,
-          producedBy: producedBy?.trim() || null,
-          notes: notes?.trim() || null,
-          startDate: today,
-          completedAt: completeImmediately ? today : null,
-          items: {
-            create: itemsData
-          }
-        },
-        include: {
-          recipe: { include: { product: true } },
-          items: { include: { product: true } }
-        }
-      });
-
-      if (completeImmediately) {
-        // 1. Deduct raw materials from warehouse stock
-        for (const item of itemsData) {
-          await tx.product.update({
-            where: { id: item.productId },
-            data: {
-              currentStock: { decrement: Math.round((item.actualQuantity) * 10000) / 10000 }
-            }
-          });
-
-          await tx.stockMovement.create({
-            data: {
-              productId: item.productId,
-              type: 'MANUFACTURING_CONSUMPTION',
-              quantity: -(Math.round((item.actualQuantity) * 10000) / 10000),
-              referenceId: batchNumber,
-              notes: `Consumed in production batch ${batchNumber} for ${recipe.product.name}`
-            }
-          });
-        }
-
-        // 2. Add finished product to warehouse stock and update costPrice
-        await tx.product.update({
-          where: { id: recipe.productId },
-          data: {
-            currentStock: { increment: outputQty },
-            // 4 decimals keeps per-gram costs (fillings) accurate
-            costPrice: unitCost > 0 ? parseFloat(unitCost.toFixed(4)) : undefined
-          }
-        });
-
-        await tx.stockMovement.create({
-          data: {
-            productId: recipe.productId,
-            type: 'MANUFACTURING_OUTPUT',
-            quantity: outputQty,
-            referenceId: batchNumber,
-            notes: `Manufactured ${outputQty} units in production batch ${batchNumber}`
-          }
-        });
-      }
-
-      return run;
-    });
-
-    res.status(201).json(productionRun);
-  } catch (error: any) {
-    res.status(400).json({ error: error.message });
-  }
-});
-
-// 9. Complete an In-Progress Production Run
-app.post('/api/manufacturing/production-runs/:id/complete', async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-    const { actualQuantity, notes } = req.body;
-
-    const run = await prisma.productionRun.findUniqueOrThrow({
-      where: { id },
-      include: {
-        recipe: { include: { product: true } },
-        items: { include: { product: true } }
-      }
-    });
-
-    if (run.status === 'COMPLETED') {
-      return res.status(400).json({ error: 'Production run is already marked as completed.' });
-    }
-
-    const outputQty = actualQuantity !== undefined ? parseInt(actualQuantity, 10) : run.targetQuantity;
-    const completedAt = new Date();
-
-    const updatedRun = await prisma.$transaction(async (tx) => {
-      // 1. Deduct raw materials
-      for (const item of run.items) {
-        await tx.product.update({
-          where: { id: item.productId },
-          data: {
-            currentStock: { decrement: Math.round((item.actualQuantity) * 10000) / 10000 }
-          }
-        });
-
-        await tx.stockMovement.create({
-          data: {
-            productId: item.productId,
-            type: 'MANUFACTURING_CONSUMPTION',
-            quantity: -(Math.round((item.actualQuantity) * 10000) / 10000),
-            referenceId: run.batchNumber,
-            notes: `Consumed in batch ${run.batchNumber}`
-          }
-        });
-      }
-
-      // 2. Add finished product
-      await tx.product.update({
-        where: { id: run.recipe.productId },
-        data: {
-          currentStock: { increment: outputQty },
-          costPrice: run.unitCost > 0 ? parseFloat(run.unitCost.toFixed(4)) : undefined
-        }
-      });
-
-      await tx.stockMovement.create({
-        data: {
-          productId: run.recipe.productId,
-          type: 'MANUFACTURING_OUTPUT',
-          quantity: outputQty,
-          referenceId: run.batchNumber,
-          notes: `Manufactured ${outputQty} units in batch ${run.batchNumber}`
-        }
-      });
-
-      return tx.productionRun.update({
-        where: { id },
-        data: {
-          status: 'COMPLETED',
-          actualQuantity: outputQty,
-          completedAt,
-          notes: notes !== undefined ? notes : run.notes
-        },
-        include: {
-          recipe: { include: { product: true } },
-          items: { include: { product: true } }
-        }
-      });
-    });
-
-    res.json(updatedRun);
-  } catch (error: any) {
-    res.status(400).json({ error: error.message });
-  }
-});
-
-// 10. Cancel a Production Run
-app.post('/api/manufacturing/production-runs/:id/cancel', async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-    const run = await prisma.productionRun.findUniqueOrThrow({ where: { id } });
-    if (run.status === 'COMPLETED') {
-      return res.status(400).json({ error: 'Cannot cancel an already completed production run.' });
-    }
-
-    const updated = await prisma.productionRun.update({
-      where: { id },
-      data: { status: 'CANCELLED' }
-    });
-
-    res.json(updated);
-  } catch (error: any) {
-    res.status(400).json({ error: error.message });
-  }
-});
+// Creating, finishing and cancelling a batch is in controls.ts (ingredients are issued and counted first)
 
 // 11. Manufacturing Summary Stats
 app.get('/api/manufacturing/summary', async (_req: Request, res: Response) => {
@@ -9513,6 +9131,15 @@ async function saveAttendance(employeeId: string, dateInput: unknown, fields: Re
   return prisma.attendance.create({ data: { employeeId, date: localKey, ...fields }, include: { employee: true } });
 }
 
+// Hours for a hand-marked day: as given, else from the in and out times
+function hoursWorked(inTime: any, outTime: any, given: any): number | undefined {
+  if (given !== undefined && given !== null && given !== '') return Math.max(0, parseFloat(given) || 0);
+  const mins = (t: any) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+  const a = mins(inTime), b = mins(outTime);
+  if (a === null || b === null) return undefined;
+  return Math.round(((b - a + 1440) % 1440) / 60 * 100) / 100;
+}
+
 // 12.2 DAILY ATTENDANCE
 app.get('/api/hr/attendance', async (req: Request, res: Response) => {
   try {
@@ -9552,6 +9179,7 @@ app.get('/api/hr/attendance', async (req: Request, res: Response) => {
         checkInTime: record?.checkInTime || '',
         checkOutTime: record?.checkOutTime || '',
         otHours: record?.otHours || 0.0,
+        workedHours: record?.workedHours || 0,
         notes: record?.notes || ''
       };
     });
@@ -9575,7 +9203,7 @@ app.get('/api/hr/attendance', async (req: Request, res: Response) => {
 
 app.post('/api/hr/attendance', async (req: Request, res: Response) => {
   try {
-    const { employeeId, date, status, checkInTime, checkOutTime, otHours, notes } = req.body;
+    const { employeeId, date, status, checkInTime, checkOutTime, otHours, workedHours, notes } = req.body;
 
     if (!employeeId) {
       return res.status(400).json({ error: 'Employee ID is required.' });
@@ -9586,6 +9214,7 @@ app.post('/api/hr/attendance', async (req: Request, res: Response) => {
       checkInTime: checkInTime || null,
       checkOutTime: checkOutTime || null,
       otHours: parseFloat(otHours) || 0.0,
+      workedHours: hoursWorked(checkInTime, checkOutTime, workedHours),
       notes: notes !== undefined ? (notes || null) : undefined
     });
 
@@ -9624,6 +9253,7 @@ app.post('/api/hr/attendance/bulk', async (req: Request, res: Response) => {
         checkInTime: r.checkInTime || null,
         checkOutTime: r.checkOutTime || null,
         otHours: parseFloat(r.otHours) || 0.0,
+        workedHours: hoursWorked(r.checkInTime, r.checkOutTime, r.workedHours),
         notes: r.notes || null
       });
       saved.push(rec);
@@ -9802,6 +9432,7 @@ app.get('/api/hr/payroll/preview/:employeeId', async (req: Request, res: Respons
     const absentDays = attendances.filter((a: any) => a.status === 'ABSENT').length;
     const leaveDays = attendances.filter((a: any) => a.status === 'LEAVE').length;
     const totalOtHours = attendances.reduce((acc: number, a: any) => acc + (a.otHours || 0), 0);
+    const workedHours = Math.round(attendances.reduce((acc: number, a: any) => acc + (a.workedHours || 0), 0) * 100) / 100;
 
     // 2. Earnings calculation
     let basicSalary = employee.basicSalary;
@@ -9871,7 +9502,10 @@ app.get('/api/hr/payroll/preview/:employeeId', async (req: Request, res: Respons
     const employerEpf = employee.employmentType === 'FULL_TIME' ? Math.round(basicSalary * 0.12) : 0;
     const employerEtf = employee.employmentType === 'FULL_TIME' ? Math.round(basicSalary * 0.03) : 0;
 
-    const totalDeductions = advancesDeducted + epfDeduction;
+    // Deductions a manager has approved and that are not on a payslip yet
+    const staffDeductions = await dueDeductions(prisma, employeeId, endOfMonth);
+    const staffDeductionTotal = roundMoney(staffDeductions.reduce((acc: number, a: any) => acc + a.amount, 0));
+    const totalDeductions = advancesDeducted + epfDeduction + staffDeductionTotal;
     const netPayable = Math.max(0, grossEarnings - totalDeductions);
 
     res.json({
@@ -9881,6 +9515,9 @@ app.get('/api/hr/payroll/preview/:employeeId', async (req: Request, res: Respons
       absentDays,
       leaveDays,
       otHours: totalOtHours,
+      workedHours,
+      staffDeductions,
+      staffDeductionTotal,
       basicSalary,
       otAmount,
       allowances,
@@ -9947,7 +9584,9 @@ app.post('/api/hr/payroll/generate', async (req: Request, res: Response) => {
     const allow = parseFloat(allowances) || 0;
     const comm = parseFloat(salesCommission) || 0;
     const bonus = parseFloat(performanceBonus) || 0;
-    const otherDed = parseFloat(otherDeductions) || 0;
+    const staffDeductions = await dueDeductions(prisma, employeeId, endOfMonth);
+    // Approved deductions are added here, on top of any other deduction typed on the payslip
+    const otherDed = roundMoney((parseFloat(otherDeductions) || 0) + staffDeductions.reduce((acc: number, a: any) => acc + a.amount, 0));
 
     const grossEarnings = bSalary + ot + allow + comm + bonus;
 
@@ -10014,6 +9653,13 @@ app.post('/api/hr/payroll/generate', async (req: Request, res: Response) => {
             payrollId: payroll.id
           }
         });
+      }
+
+      if (staffDeductions.length > 0) {
+        const taken = await tx.staffAction.updateMany({
+          where: { id: { in: staffDeductions.map((a: any) => a.id) }, status: 'APPROVED' }, data: { status: 'APPLIED', payrollId: payroll.id }
+        });
+        if (taken.count !== staffDeductions.length) throw new Error('A deduction was just changed. Please open the payslip again.');
       }
 
       // 3. WIRED TO WHOLE APP: Auto-create business Expense if PAID
@@ -10148,6 +9794,9 @@ app.delete('/api/hr/payroll/:id', async (req: Request, res: Response) => {
           payrollId: null
         }
       });
+
+      // Its approved deductions wait for the next payslip again
+      await tx.staffAction.updateMany({ where: { payrollId: id }, data: { status: 'APPROVED', payrollId: null } });
 
       // Remove auto-created expense if exists
       if (payroll.expenseId) {
@@ -10299,6 +9948,7 @@ ensureSchemaUpgrades()
   app.listen(Number(PORT), HOST, async () => {
     console.log(`[Express Backend] Distributor Server active on http://${HOST}:${PORT}`);
     await seedIfEmpty();
+    await protectPasswords(prisma).catch(err => console.error('[Auth] Password upgrade failed:', err));
     await syncFleetAndRepsToEmployees();
     await backfillBillReps();
   });

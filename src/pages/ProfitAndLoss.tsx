@@ -75,6 +75,11 @@ export const ProfitAndLoss: React.FC<ProfitAndLossProps> = ({ isActive }) => {
     }
   };
 
+  // Costs the app adds by itself, next to the expenses typed in
+  const includedCosts: [string, number][] = ([['CONSUMABLES', 'of this: supplies used'], ['STOCK_LOSSES', 'of this: stock lost or spoiled']] as const)
+    .map(([id, label]): [string, number] => [label, report?.expensesByCategory?.find(c => c.category === id)?.amount || 0])
+    .filter(r => r[1] > 0);
+
   // Document-style P&L statement print (not a screenshot of the screen)
   const handlePrint = () => {
     if (!report) {
@@ -99,6 +104,7 @@ export const ProfitAndLoss: React.FC<ProfitAndLossProps> = ({ isActive }) => {
       ['Operating Expenses (OPEX)', `(${m(sm.totalExpenses)})`],
       ['   – Outlet Running Costs', m(sm.fleetExpenses)],
       ['   – Warehouse Overhead', m(sm.overheadExpenses)],
+      ...includedCosts.map(([label, amount]) => [`      ${label}`, m(amount)]),
       ['Net Operating Profit', m(netOp)],
       ['Net Profit Margin', pct(sm.netProfitMargin)],
       ['Markup on Cost', pct(sm.markupPercentage)]
@@ -507,6 +513,12 @@ export const ProfitAndLoss: React.FC<ProfitAndLossProps> = ({ isActive }) => {
                     {formatMoney(report.summary.overheadExpenses || 0)}
                   </span>
                 </div>
+                {includedCosts.map(([label, amount]) => (
+                  <div key={label} className="flex justify-between items-center pl-8 text-slate-500">
+                    <span className="font-sans text-xs">{label}</span>
+                    <span>{formatMoney(amount)}</span>
+                  </div>
+                ))}
                 <div className="flex justify-between items-center pl-3 pt-1 border-t border-slate-100/80 font-bold text-rose-600">
                   <span className="font-sans text-xs uppercase tracking-wide">Total Operating Expenses</span>
                   <span className="text-base font-mono">

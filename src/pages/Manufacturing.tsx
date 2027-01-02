@@ -288,15 +288,13 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
       const created = await ManufacturingService.createProductionRun({
         recipeId: runRecipeId,
         targetQuantity: targetQty,
-        actualQuantity: targetQty,
         overheadCost: overhead,
         producedBy: runProducedBy.trim() || undefined,
-        notes: runNotes.trim() || undefined,
-        completeImmediately: true
+        notes: runNotes.trim() || undefined
       });
 
       setSuccessMessage(
-        `Batch ${created.batchNumber} completed! Added ${created.actualQuantity} units of ${created.recipe?.product?.name || 'Finished Goods'} to Central Warehouse stock.`
+        `Batch ${created.batchNumber} started. Next: open “Production” and count the ingredients.`
       );
       setIsRunModalOpen(false);
       await loadAllData();
@@ -586,7 +584,7 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
   }, [runOverhead, runOverheadMode, runRawMaterialCost]);
 
   // Raw materials list (ingredients & packaging)
-  const rawMaterials = products.filter(p => !p.isFilling && (Boolean(p.isRawMaterial) || p.category.toLowerCase().includes('raw') || p.category.toLowerCase().includes('pack')));
+  const rawMaterials = products.filter(p => !p.isFilling && !p.isConsumable && (Boolean(p.isRawMaterial) || p.category.toLowerCase().includes('raw') || p.category.toLowerCase().includes('pack')));
   // Bakery fillings (made from raw materials, used as recipe components)
   const fillings = products.filter(p => Boolean(p.isFilling));
   const fillingRecipes = recipes.filter(r => Boolean(r.product?.isFilling));
@@ -625,7 +623,7 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
             <span>Manufacturing & Production Hub</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1D1D1F]">
-            Production & BOM
+            Recipes & Costs
           </h1>
           <p className="text-slate-500 text-xs sm:text-sm mt-0.5 sm:mt-1">
             Formulate Bill of Materials (BOM), produce finished goods, and auto-sync raw materials stock.
@@ -653,7 +651,7 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
             className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0071E3] hover:bg-blue-600 active:scale-[0.98] text-white font-bold rounded-2xl shadow-sm transition text-xs"
           >
             <PackageCheck className="w-4 h-4 stroke-[2.5]" />
-            Run Production Batch
+            Start a batch
           </button>
         </div>
       </div>
@@ -799,7 +797,7 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
         <div className="bg-white border border-slate-200/80 rounded-3xl shadow-2xs overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900">
-              Executed Production Batches
+              All batches
             </h2>
             <span className="text-xs font-mono text-slate-400">
               {productionRuns.length} runs recorded
@@ -852,7 +850,7 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
                         </span>
                       </td>
                       <td className="py-3.5 px-4 font-mono font-bold text-emerald-600">
-                        {run.actualQuantity > 0 ? run.actualQuantity : run.targetQuantity} {run.recipe?.product?.unit || 'Units'}
+                        {run.status === 'COMPLETED' ? run.actualQuantity : run.targetQuantity} {run.recipe?.product?.unit || 'Units'}
                       </td>
                       <td className="py-3.5 px-4 font-mono text-slate-600">
                         {formatMoney(run.unitCost)}
@@ -865,10 +863,10 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
                           className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                             run.status === 'COMPLETED'
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
-                              : 'bg-blue-50 text-blue-700 border border-blue-200/60'
+                              : run.status.endsWith('BLOCKED') ? 'bg-rose-50 text-rose-700 border border-rose-200/60' : 'bg-blue-50 text-blue-700 border border-blue-200/60'
                           }`}
                         >
-                          {run.status}
+                          {{ DRAFT: 'Draft', WAITING_MATERIALS: 'Count ingredients', MATERIALS_BLOCKED: 'On hold', IN_PROGRESS: 'Baking', OUTPUT_BLOCKED: 'On hold', COMPLETED: 'Finished', CANCELLED: 'Cancelled' }[run.status] || run.status}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-slate-400 text-[11px]">
@@ -2221,7 +2219,7 @@ export const Manufacturing: React.FC<ManufacturingProps> = ({ isActive }) => {
                 className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold rounded-xl shadow-xs transition flex items-center gap-2 disabled:opacity-50"
               >
                 <PackageCheck className="w-4 h-4" />
-                <span>{submittingRun ? 'Executing Batch...' : 'Confirm & Produce Batch'}</span>
+                <span>{submittingRun ? 'Starting…' : 'Start batch'}</span>
               </button>
             </div>
           </div>

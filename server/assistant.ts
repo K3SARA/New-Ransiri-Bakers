@@ -10,6 +10,7 @@
  * and several questions can be asked in one message. Anything else gets "I don't understand" with ideas.
  */
 import type { Express, Request, Response } from 'express';
+import { sessionUser, isManagement } from './auth';
 
 export interface AssistantDeps {
   prisma: any;
@@ -302,38 +303,50 @@ export const HELP: HelpTopic[] = [
   {
     title: 'Send stock to an outlet (gate pass)',
     keys: ['send stock', 'load', 'loading', 'morning load', 'gate pass', 'dispatch', 'load lorry', 'top up', 'topup', 'add stock to lorry'],
-    answer: `Sending stock to an outlet (Send Stock to Outlets, Step 2):
-- Open Send Stock to Outlets, pick the outlet, add the products and quantities (Kg and Litre items can take decimals like 1.5), then save.
-- The stock leaves the warehouse and goes to the outlet. The first one opens the day's gate pass.
-- Sending more before the day is closed adds to the same gate pass (a top-up); the button shows "Add to Gate Pass ...".
-- Print the gate pass from the loading screen (normal or Bluetooth printer).`
+    answer: `Sending stock to an outlet:
+- Open Send Stock to Outlets, pick the outlet, add the items and quantities, then press "Send stock".
+- The goods leave main stock. Print the delivery note if you need it.
+- The cashier sees a yellow bar, counts the goods and presses "Receive goods". Only then can they be sold.
+- If the count is wrong, the delivery is on hold and the next one is stopped until a manager decides in Needs Attention.`
   },
   {
     title: 'Send all stock back (closing an outlet)',
     keys: ['full settlement', 'send all stock back', 'send everything back', 'close outlet', 'closing an outlet', 'empty outlet', 'unload', 'full count'],
-    answer: `Sending all stock back (Day Settlement, Step 4). Use this only to empty an outlet:
-- Open Day Settlement, pick the outlet and choose "Send all stock back".
-- For each product, enter what actually came back (Actual Returned). Unsold free units have their own "+ Free" box. Any shortage shows in red.
-- Add outlet expenses (electricity, meals) with "Add Expense" if needed; they reduce the expected cash.
-- Enter the manager's cash handover and press "Complete Settlement & Return Stock".
-- Unsold stock goes back to the warehouse, the gate pass closes, and the outlet is at 0. Sending stock again opens a new gate pass.
-Make sure the cashier's device has sent all its bills first.`
+    answer: `Use this only to empty an outlet:
+- Close the day first (Close the Day > Normal day end), so sales and cash are finished.
+- Then open Close the Day, pick the outlet and choose "Send all stock back".
+- Enter what came back and press "Send all stock back". The count must match; decide any difference in Needs Attention first.`
   },
   {
     title: 'Day end: settle an outlet',
     keys: ['settle', 'settlement', 'day end', 'end of day', 'close the day', 'reconcile', 'reconciliation', 'close lorry', 'handover', 'cash only', 'cash-only', 'without unloading', 'without unload', 'stay on lorry', 'stays on lorry', 'keep stock', 'keep the stock', 'carried over', 'carry over', 'carried', 'cash handover only', 'only cash'],
-    answer: `Closing the day for an outlet (Day Settlement, Step 4):
-- Pick the outlet. "Normal day end" is already selected.
-- If anything spoiled or is going back, press "Return / Spoiled Stock" first and enter it.
-- Add outlet expenses with "Add Expense"; they reduce the expected cash.
-- Enter the cash handed over and press "Close Day & Take Cash".
-- Unsold stock stays at the outlet and a new gate pass opens with it as "Carried over".
-Make sure the cashier's device has sent all its bills first.`
+    answer: `Closing the day:
+- The cashier presses Shift, then "Close the day". The office can do it in Close the Day.
+- Step 1: count the stock on the shelves. Step 2: count the cash. Step 3: give a reason for any difference and enter the cash handed over.
+- Differences go to Needs Attention. Stock does not change until a manager decides.
+- Unsold stock and the cash left in the drawer stay for the next day. Daily Summary shows the result.`
+  },
+  {
+    title: 'Needs Attention: decide a problem',
+    keys: ['needs attention', 'problem', 'problems', 'mismatch', 'does not match', 'on hold', 'blocked', 'difference', 'warning', 'deduction'],
+    answer: `Needs Attention lists everything that did not match:
+- Press "Decide", choose what happened (for example: it was sold, it came back, it is lost) and write a short note.
+- You can add a warning for a staff member there. A salary deduction is possible only if the owner turned it on, and it must be approved before it is on the payslip.`
+  },
+  {
+    title: 'Shifts',
+    keys: ['shift', 'shifts', 'start shift', 'end shift', 'working hours', 'clock in', 'clock out'],
+    answer: `Cashiers count the drawer and press "Start my shift" before selling. Closing the day ends the shift. The hours go to Staff & Salaries by themselves. If someone forgot to end a shift, open Staff & Salaries > Shifts and press "End shift".`
+  },
+  {
+    title: 'Supplies that are never sold',
+    keys: ['supplies', 'cleaning', 'vim', 'consumable', 'section', 'sections'],
+    answer: `Add cleaning items and similar things in Main Stock with the kind "Supplies, never sold". Give them out in Deliveries > "Give supplies to a section". They count as a cost in Profit & Loss.`
   },
   {
     title: 'Enter a bill in the office',
     keys: ['office bill', 'bill entry', 'enter bill', 'paper bill', 'make a bill', 'create bill', 'new bill', 'add bill', 'counter bill', 'invoice'],
-    answer: `Office Bill Entry (Step 3):
+    answer: `Office Bill Entry:
 - Pick the outlet (or counter sale), the customer and the paper bill number if there is one.
 - Add items and free issues, any returns (Good/Resale or Damage), the discount and the payment: Cash, Credit, Partial or Cheque.
 - Save. Stock comes off the outlet, the customer's balance and the day's figures update.`
@@ -342,7 +355,7 @@ Make sure the cashier's device has sent all its bills first.`
     title: 'Edit a bill / change cash and credit',
     keys: ['edit bill', 'change bill', 'correct bill', 'modify bill', 'cash to credit', 'credit to cash', 'change payment', 'wrong bill', 'fix bill', 'edit'],
     answer: `Editing a bill (admins):
-- Open the bill (from Clients & Accounts, Reports > Sales & Bills, or the day), then press Edit.
+- Open the bill (from Customers, Reports > Sales & Bills, or the day), then press Edit.
 - You can change items, quantities, free units, prices, discount and the paper bill number.
 - Under "Payment on this bill" switch between Cash (fully paid), Credit and Partial. Cheque bills can't be switched; walk-in bills must be fully paid; money already collected later stays.
 - Save. Stock, the customer's balance and the day's figures adjust automatically.`
@@ -361,7 +374,7 @@ Make sure the cashier's device has sent all its bills first.`
     title: 'Collect a payment from a customer',
     keys: ['collect', 'collection', 'payment', 'receive payment', 'pay old bill', 'old dues', 'settle customer', 'debt payment', 'receipt'],
     answer: `Collecting a customer payment:
-- Office: Clients & Accounts > open the customer > Collect Payment. Choose cash, cheque or bank transfer; the amount is set against their oldest unpaid bills.
+- Office: Customers > open the customer > Collect Payment. Choose cash, cheque or bank transfer; the amount is set against their oldest unpaid bills.
 - Cashier app: pick the customer and press Collect.
 Collections later are "old dues collected", not cash sales of the day.`
   },
@@ -376,7 +389,7 @@ Collections later are "old dues collected", not cash sales of the day.`
     title: 'Spoiled or returned outlet stock',
     keys: ['spoiled', 'spoiled stock', 'stale stock', 'outlet return', 'return to warehouse', 'return stock', 'waste'],
     answer: `Spoiled or returned outlet stock:
-- Open Day Settlement, pick the outlet and press "Return / Spoiled Stock".
+- Open Close the Day, pick the outlet and press "Return / Spoiled Stock".
 - Choose Spoiled (goes to damaged stock) or Good condition (goes back to the warehouse).
 - Enter the quantities and save. It comes off the outlet's stock at once; everything else stays there.`
   },
@@ -391,12 +404,12 @@ Collections later are "old dues collected", not cash sales of the day.`
   {
     title: 'Free issues',
     keys: ['free issue', 'free issues', 'free', 'promotion', 'buy get', 'free stock'],
-    answer: `Free issues: set "buy X get Y free" on a product in Warehouse Stock. Free units are billed at Rs. 0 and come from free-issue stock. Billed Free Issues (menu and Reports tab) shows what was given, item-wise.`
+    answer: `Free issues: set "buy X get Y free" on a product in Main Stock. Free units are billed at Rs. 0 and come from free-issue stock. Free Items Given (menu and Reports tab) shows what was given, item-wise.`
   },
   {
     title: 'Products and stock',
     keys: ['add product', 'new product', 'product price', 'change price', 'warehouse stock', 'stock adjust', 'low stock alert', 'kg', 'litre', 'decimal', 'unit'],
-    answer: `Warehouse Stock (Step 1):
+    answer: `Main Stock:
 - Add or edit products: name, SKU, unit, selling price, cost price, low-stock alert, free-issue offer, default discount.
 - Units Kg and Litre allow decimal quantities (1.5 = 1 Kg 500 g); other units are whole numbers.
 - Stock goes up with goods received from suppliers and production runs, and down when it is sent to outlets.`
@@ -404,7 +417,7 @@ Collections later are "old dues collected", not cash sales of the day.`
   {
     title: 'Customers, credit limits and bill-to-bill',
     keys: ['add customer', 'new customer', 'credit limit', 'bill to bill', 'max bills', 'unpaid bills', 'customer account'],
-    answer: `Clients & Accounts:
+    answer: `Customers:
 - Add customers with their credit limit and the most unpaid bills allowed (Bill-to-Bill).
 - With Bill-to-Bill, the cashier must collect the old bill when making a new one once the limit is reached.
 - Open a customer to see bills, payments and the running balance.`
@@ -412,12 +425,12 @@ Collections later are "old dues collected", not cash sales of the day.`
   {
     title: 'Outlet to outlet exchange',
     keys: ['transfer', 'exchange', 'lorry to lorry', 'swap stock', 'v2v'],
-    answer: `Moving stock between outlets: Day Settlement > "Transfer Between Outlets". Pick the from and to outlets and the items. Both gate passes show the transfer in or out.`
+    answer: `Moving stock between outlets: Close the Day > "Transfer Between Outlets". Pick the from and to outlets and the items. The receiving outlet must count the goods before they can be sold there.`
   },
   {
     title: 'Expenses',
     keys: ['expense', 'expenses', 'fuel', 'opex', 'spend', 'cost', 'add expense', 'meal'],
-    answer: `Expenses & Opex: record an expense with category, amount and payment method; link it to an outlet and day for outlet costs. Outlet expenses added in Day Settlement are taken off the cash the outlet hands over.`
+    answer: `Expenses: record an expense with category, amount and payment method; link it to an outlet and day for outlet costs. Outlet expenses added in Close the Day are taken off the cash the outlet hands over.`
   },
   {
     title: 'Profit & Loss',
@@ -451,9 +464,10 @@ Collections later are "old dues collected", not cash sales of the day.`
   {
     title: 'Manufacturing, recipes and overhead',
     keys: ['manufacturing', 'production', 'recipe', 'bom', 'batch', 'overhead', 'production run', 'raw material', 'ingredients'],
-    answer: `Manufacturing & BOM:
+    answer: `Production and Recipes & Costs:
 - Recipes list the ingredients for one batch. "Est. Overhead Cost per Batch" (gas, power, labour) is added to the ingredient cost.
-- A production run uses the recipe x number of batches: ingredients come off stock, the product goes up, and its cost price = (ingredients + overhead) / quantity made.`
+- In Production: start a batch, count the ingredients, then enter how many were made. If the number differs from the plan, a manager approves it first.
+- Cost price = (ingredients + overhead) / quantity made.`
   },
   {
     title: 'Suppliers and purchases',
@@ -463,7 +477,7 @@ Collections later are "old dues collected", not cash sales of the day.`
   {
     title: 'HR and payroll',
     keys: ['hr', 'payroll', 'salary', 'salaries', 'attendance', 'advance', 'employee', 'employees', 'leave'],
-    answer: `HR & Payroll: add employees, mark attendance, record salary advances and run payroll. Cashier commission is worked out on their sales less discounts and returns.`
+    answer: `Staff & Salaries: add employees, mark attendance, record salary advances and run payroll. Cashier commission is worked out on their sales less discounts and returns.`
   },
   {
     title: 'Backups',
@@ -1300,12 +1314,9 @@ export function registerAssistantRoutes(app: Express, deps: AssistantDeps) {
   const assistant = createAssistant(deps);
 
   app.post('/api/assistant/chat', async (req: Request, res: Response) => {
-    const { userId, messages } = req.body || {};
-    const user = typeof userId === 'string' && userId
-      ? await deps.prisma.user.findUnique({ where: { id: userId }, select: { role: true, status: true } })
-      : null;
-    if (!user || user.role !== 'ADMIN' || user.status !== 'ACTIVE') {
-      return res.status(403).json({ error: 'The assistant is available to admins only.' });
+    const { messages } = req.body || {};
+    if (!isManagement(sessionUser(req))) {
+      return res.status(403).json({ error: 'The assistant is available to the owner and managers only.' });
     }
     const asked = (Array.isArray(messages) ? messages : [])
       .filter((m: any) => m?.role === 'user' && typeof m.content === 'string' && m.content.trim())

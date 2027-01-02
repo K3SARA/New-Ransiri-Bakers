@@ -4,11 +4,14 @@ import {
   Boxes,
   Store,
   Receipt,
-  RotateCcw,
+  ClipboardCheck,
+  AlertTriangle,
+  CalendarDays,
+  ChefHat,
+  PackageCheck,
+  KeyRound,
   Users,
   BarChart3,
-  ShieldCheck,
-  Database,
   Coins,
   Settings as SettingsIcon,
   TrendingUp,
@@ -25,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useCurrency, CURRENCIES, CurrencyCode } from '../context/CurrencyContext';
 import { User } from '../types';
+import { ControlMe, ROLE_NAMES } from '../types/controls';
 import ransiriLogo from '../assets/new-ransiri-logo.png';
 
 interface SidebarProps {
@@ -34,6 +38,8 @@ interface SidebarProps {
   onClose?: () => void;
   currentUser?: User | null;
   onLogout?: () => void;
+  onChangePassword?: () => void;
+  counts?: ControlMe | null;
   isDesktopHidden?: boolean;
   onToggleDesktop?: () => void;
 }
@@ -44,8 +50,8 @@ interface SidebarSection {
     id: string;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
-    badge?: string;
-    badgeTone?: 'step' | 'inward' | 'pnl' | 'expense';
+    /** Things waiting for someone. Shown only when there are any. */
+    count?: number;
   }[];
 }
 
@@ -56,39 +62,60 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onClose,
   currentUser,
   onLogout,
+  onChangePassword,
+  counts,
   isDesktopHidden = false,
   onToggleDesktop
 }) => {
   const { currency, setCurrency } = useCurrency();
 
-  const sections: SidebarSection[] = [
+  const sections: SidebarSection[] = currentUser?.role === 'STORE' ? [
     {
-      title: 'Overview',
+      title: 'My work',
       items: [
-        { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard }
+        { id: 'batches', label: 'Production', icon: ChefHat },
+        { id: 'deliveries', label: 'Deliveries', icon: PackageCheck, count: counts?.deliveries },
+        { id: 'lorry-loading', label: 'Send Stock to Outlets', icon: Store },
+        { id: 'inventory', label: 'Main Stock', icon: Boxes }
+      ]
+    }
+  ] : [
+    {
+      title: 'Today',
+      items: [
+        { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+        { id: 'problems', label: 'Needs Attention', icon: AlertTriangle, count: (counts?.problems || 0) + (counts?.actions || 0) },
+        { id: 'daily-summary', label: 'Daily Summary', icon: CalendarDays }
       ]
     },
     {
-      title: 'Operations Workflow',
+      title: 'Stock & production',
       items: [
-        { id: 'inventory', label: 'Warehouse Stock', icon: Boxes, badge: 'Step 1', badgeTone: 'step' },
-        { id: 'suppliers', label: 'Suppliers', icon: Building2, badge: 'Stock In', badgeTone: 'inward' },
-        { id: 'manufacturing', label: 'Manufacturing & BOM', icon: Factory, badge: 'Production', badgeTone: 'inward' },
-        { id: 'lorry-loading', label: 'Send Stock to Outlets', icon: Store, badge: 'Step 2', badgeTone: 'step' },
-        { id: 'bill-entry', label: 'Office Bill Entry', icon: Receipt, badge: 'Step 3', badgeTone: 'step' },
-        { id: 'lorry-settlement', label: 'Day Settlement', icon: RotateCcw, badge: 'Step 4', badgeTone: 'step' }
+        { id: 'inventory', label: 'Main Stock', icon: Boxes },
+        { id: 'suppliers', label: 'Suppliers', icon: Building2 },
+        { id: 'batches', label: 'Production', icon: ChefHat },
+        { id: 'manufacturing', label: 'Recipes & Costs', icon: Factory },
+        { id: 'lorry-loading', label: 'Send Stock to Outlets', icon: Store },
+        { id: 'deliveries', label: 'Deliveries', icon: PackageCheck, count: counts?.deliveries }
       ]
     },
     {
-      title: 'Finance & Management',
+      title: 'Sales',
       items: [
-        { id: 'customers', label: 'Clients & Accounts', icon: Users },
-        { id: 'hr-payroll', label: 'HR & Payroll', icon: Briefcase, badge: 'Staff', badgeTone: 'pnl' },
-        { id: 'cheques', label: 'Cheque Management', icon: CreditCard, badge: 'PDC', badgeTone: 'inward' },
-        { id: 'expenses', label: 'Expenses & Opex', icon: TrendingDown, badge: 'Outflow', badgeTone: 'expense' },
-        { id: 'pnl', label: 'Profit & Loss', icon: TrendingUp, badge: 'P&L', badgeTone: 'pnl' },
-        { id: 'free-issues', label: 'Billed Free Issues', icon: Gift, badge: 'Promo', badgeTone: 'pnl' },
-        { id: 'reports', label: 'Reports & Audit', icon: BarChart3 },
+        { id: 'bill-entry', label: 'Office Bill Entry', icon: Receipt },
+        { id: 'lorry-settlement', label: 'Close the Day', icon: ClipboardCheck },
+        { id: 'customers', label: 'Customers', icon: Users },
+        { id: 'cheques', label: 'Cheques', icon: CreditCard },
+        { id: 'free-issues', label: 'Free Items Given', icon: Gift }
+      ]
+    },
+    {
+      title: 'Money & people',
+      items: [
+        { id: 'expenses', label: 'Expenses', icon: TrendingDown },
+        { id: 'pnl', label: 'Profit & Loss', icon: TrendingUp },
+        { id: 'hr-payroll', label: 'Staff & Salaries', icon: Briefcase },
+        { id: 'reports', label: 'Reports', icon: BarChart3 },
         { id: 'settings', label: 'Outlets & Settings', icon: SettingsIcon }
       ]
     }
@@ -98,23 +125,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     onTabChange(id);
     if (onClose) {
       onClose();
-    }
-  };
-
-  const getBadgeClass = (isActive: boolean, tone?: 'step' | 'inward' | 'pnl' | 'expense') => {
-    if (isActive) {
-      return 'bg-white/20 text-white border border-white/30 backdrop-blur-xs';
-    }
-    switch (tone) {
-      case 'inward':
-        return 'bg-emerald-50 text-emerald-700 border border-emerald-200/70';
-      case 'pnl':
-        return 'bg-indigo-50 text-indigo-700 border border-indigo-200/70';
-      case 'expense':
-        return 'bg-rose-50 text-rose-700 border border-rose-200/70';
-      case 'step':
-      default:
-        return 'bg-slate-100 text-slate-600 border border-slate-200/70';
     }
   };
 
@@ -165,19 +175,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        {/* System status */}
-        <div className="px-4.5 pt-3.5 pb-2">
-          <div className="flex items-center justify-between px-3.5 py-1.5 bg-emerald-50/90 border border-emerald-200/60 rounded-xl text-xs font-semibold text-emerald-800">
-            <span className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              Factory &amp; Outlets
-            </span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-emerald-100/70 text-emerald-700 rounded-md tracking-wider uppercase">
-              Online
-            </span>
-          </div>
-        </div>
-
         {/* Sectioned Navigation list */}
         <nav className="px-3 py-2 space-y-4">
           {sections.map((section, sIdx) => (
@@ -205,14 +202,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         />
                         <span className="truncate">{item.label}</span>
                       </div>
-                      {item.badge && (
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider shrink-0 whitespace-nowrap transition-colors ${getBadgeClass(
-                            isActive,
-                            item.badgeTone
-                          )}`}
-                        >
-                          {item.badge}
+                      {!!item.count && (
+                        <span className={`min-w-[24px] text-center text-xs font-bold px-2 py-0.5 rounded-full shrink-0 ${isActive ? 'bg-white text-blue-700' : 'bg-rose-600 text-white'}`}>
+                          {item.count}
                         </span>
                       )}
                     </button>
@@ -227,7 +219,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Footer System Status & Currency Selector */}
       <div className="p-4 border-t border-slate-100 space-y-2.5 bg-white shrink-0">
         {/* Currency Switcher */}
-        <div className="bg-slate-50 border border-slate-200/80 p-3 rounded-2xl space-y-2 shadow-2xs">
+        <div className={currentUser?.role === 'STORE' ? 'hidden' : ''}><div className="bg-slate-50 border border-slate-200/80 p-3 rounded-2xl space-y-2 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500">
             <span className="flex items-center gap-1.5 text-[11px]">
               <Coins className="w-3.5 h-3.5 text-blue-600" /> Currency
@@ -247,50 +239,44 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <option value="EUR">EUR (€ - Euro)</option>
             <option value="GBP">GBP (£ - British Pound)</option>
           </select>
-        </div>
-
-        {/* Database & Engine Status */}
-        <div className="pt-0.5 space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span className="flex items-center gap-1.5 font-medium text-slate-500">
-              <Database className="w-3.5 h-3.5 text-slate-400" /> Offline DB
-            </span>
-            <span className="font-mono text-[11px] px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded-md font-semibold">
-              v1.2.0
-            </span>
-          </div>
-          <div className="text-xs text-slate-500 flex items-center justify-between font-medium">
-            <span className="flex items-center gap-1.5 text-slate-500">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Local Engine Active</span>
-            </span>
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-          </div>
-        </div>
+        </div></div>
 
         {/* Admin User Profile & Logout */}
         {onLogout && (
           <div className="pt-2.5 mt-2 border-t border-slate-200/80 flex items-center justify-between">
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
-                A
+                {(currentUser?.fullName || 'A').charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-bold text-slate-800 truncate">
                   {currentUser?.fullName || 'Administrator'}
                 </p>
                 <p className="text-[10px] text-slate-400 font-medium truncate">
-                  Admin Backoffice
+                  {currentUser ? ROLE_NAMES[currentUser.role] : ''}
                 </p>
               </div>
             </div>
+            <div className="flex items-center shrink-0">
+            {onChangePassword && (
+              <button
+                onClick={onChangePassword}
+                className="p-2 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer"
+                title="Change password"
+                aria-label="Change password"
+              >
+                <KeyRound className="w-4 h-4" />
+              </button>
+            )}
             <button
               onClick={onLogout}
+              aria-label="Log out"
               className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
-              title="Sign Out to Login Screen"
+              title="Log out"
             >
               <LogOut className="w-4 h-4" />
             </button>
+            </div>
           </div>
         )}
       </div>

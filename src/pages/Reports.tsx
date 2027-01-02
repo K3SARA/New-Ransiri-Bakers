@@ -1764,7 +1764,7 @@ export const Reports: React.FC<ReportsProps> = ({ isActive, onViewInvoice, onEdi
                           {m.type === 'INBOUND' && <ArrowDownRight className="w-3.5 h-3.5" />}
                           {m.type === 'LORRY_RETURN' && <RotateCcw className="w-3.5 h-3.5" />}
                           {m.type === 'LORRY_LOAD' && <Store className="w-3.5 h-3.5" />}
-                          {m.type}
+                          {{ INBOUND: 'Stock in', LORRY_LOAD: 'Sent to outlet', LORRY_RETURN: 'Back from outlet', LORRY_TRANSFER: 'Between outlets', OUTBOUND: 'Stock out', ADJUSTMENT: 'Changed by hand', RETURN: 'Customer return', DAMAGE_RETURN: 'Damaged return', ISSUE_CORRECTION: 'Delivery corrected', SECTION_ISSUE: 'Supplies given', OUTLET_LOSS: 'Lost at outlet', OUTLET_FOUND: 'Found at outlet' }[m.type] || m.type}
                         </span>
                       </td>
                       <td className={`p-3 text-right font-mono font-bold ${m.quantity > 0 ? 'text-emerald-700' : 'text-slate-800'}`}>
